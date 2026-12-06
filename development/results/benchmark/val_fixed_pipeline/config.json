@@ -1,0 +1,11 @@
+{
+  "methods": [
+    "rnnoise",
+    "moe_oracle",
+    "moe_manager"
+  ],
+  "split": "val",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": null
+}

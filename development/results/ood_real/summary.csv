@@ -1,0 +1,5 @@
+clip,mode,duration_s,median_conf,clean_speech,plane_ambiance,emf_static,keyboard_clicks,fan_hum,fallback_rnnoise
+driving,argmax,1298.0,0.9988274574279785,0.31,0.392,0.004,0.237,0.057,0.0
+driving,with_fallback,1298.0,0.9988274574279785,0.271,0.348,0.002,0.169,0.038,0.172
+street interview,argmax,492.0,0.8436169624328613,0.112,0.167,0.0,0.321,0.4,0.0
+street interview,with_fallback,492.0,0.8436169624328613,0.071,0.055,0.0,0.136,0.167,0.571

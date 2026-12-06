@@ -1,3 +1,5 @@
 rnnoise_env/
 *.wav
 *.mp3
+__pycache__/
+.DS_Store

@@ -1,0 +1,14 @@
+{
+  "val_acc": 0.9968,
+  "test_acc": 1.0,
+  "test_acc_per_class": {
+    "clean_speech": 1.0,
+    "plane_ambiance": 1.0,
+    "emf_static": 1.0,
+    "keyboard_clicks": 1.0,
+    "fan_hum": 1.0
+  },
+  "n_test_chunks": 1320,
+  "mfcc_mean": -3.5498971939086914,
+  "mfcc_std": 60.64559936623437
+}

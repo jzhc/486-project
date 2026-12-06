@@ -1,2 +1,0 @@
-pip install librosa soundfile scipy numpy torch torchvision torchaudio noisereduce matplotlib thop pyrnnoise
-
