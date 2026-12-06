@@ -153,7 +153,8 @@ the audio exists only in the main checkout, not in git or worktrees.
 | `requirements.txt` | Dependencies (incl. `pesq`, `pystoi`, `pandas`). |
 | `training/mix_noise.py` | Mixes speech + noise at one fixed SNR per class (`CLASS_CONFIGS`). Deterministic, no seed needed. |
 | `training/extract_features.py` | 1 s chunks → 40×94 MFCCs (hop 512). Writes `X_features.npy`, `y_labels.npy`, `mfcc_stats.npz` (one **global scalar** mean/std, fit on all data incl. test), `class_map.txt`. |
-| `training/training_manager.py` | Trains the deployed ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
+| `training/train_manager_split.py` | **Current** manager training: time-region split, random SNR/level augmentation. Results in `results/manager_split/`. |
+| `training/training_manager.py` | (Superseded, leaky) Week-4 trainer of the ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
 | `training/manager_model.pth`, `mfcc_stats.npz`, `class_map.txt`, `X_features.npy`, `y_labels.npy` | Committed checkpoint and features. |
 | `training/report_audit.py` *(untracked)* | Generates the midterm figure. Uses a **different, smaller CNN** (2 conv, no BN, 4,965 params, 10 epochs) than the deployed model. |
 | `training/report_assets/` *(untracked)* | Midterm LaTeX, bib, `fig_manager_results.png`. |
@@ -181,10 +182,10 @@ the audio exists only in the main checkout, not in git or worktrees.
 
 ## Known issues (2026-12-06)
 
-- Manager data: one 5-min recording per class, the same 5-min speech under
-  every class, fixed SNR per class, random per-chunk split -> 100% is leakage.
-  Not yet fixed (needs sign-off on split change). Its training noise also
-  overlaps the eval test region, so manager-routed scores are optimistic.
+- Manager: retrained leak-free 2026-12-06 (`training/train_manager_split.py`,
+  time-region split). Still one recording session per noise class, so it is
+  not tested across devices/sessions. `training_manager.py` is the old leaky
+  script; do not use it.
 - Midterm numbers (4,965 params, 0.216 ms, 99.33%) are from
   `report_audit.py`'s smaller model, not the deployed ~32.5k-param model.
 - Fixed 2026-12-06: chunk-boundary bugs, stale RNNoise state, missing delay

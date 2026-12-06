@@ -12,11 +12,10 @@ Held-out design (by *time region* of each source recording):
     (0-300 s). Validation speech comes from 3000-6000 s and test speech from
     9000-12000 s, so neither overlaps the training narration text.
   * Noise: validation draws noise from the first 80% of each noise recording,
-    test draws from the last 20%. NOTE: the current manager checkpoint was
-    trained on the first ~300 s of every noise file, which covers most of both
-    regions, so *manager-routed* scores are optimistic until the manager is
-    retrained on the first 80% only. Oracle-routed scores are unaffected
-    (the experts have no trained parameters of their own).
+    test draws from the last 20%. The manager (training/train_manager_split.py)
+    trains on noise 0-70% and speech 0-2900 s / 12100-17900 s, so it never
+    sees the test region. (It does overlap this file's "val" region, which is
+    used only for expert tuning, not for manager evaluation.)
 """
 
 from __future__ import annotations

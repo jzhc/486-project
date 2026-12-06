@@ -1,4 +1,8 @@
 """
+SUPERSEDED (2026-12-06) by training/train_manager_split.py. This Week-4 script
+splits 1 s chunks of the same recordings randomly into train/test (leaky; its
+100% accuracy is not meaningful). Running it overwrites training/manager_model.pth.
+
 training_manager.py
 --------------------
 Trains the Manager CNN that classifies audio segments by noise type and

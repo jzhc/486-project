@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (b) — Leak-free manager retraining
+AI-assisted (Claude Code). Approved by user: change of train/test split definition.
+
+- New `training/train_manager_split.py`: train/val/test split by *time region* of each recording (noise 0-70 / 70-80 / 80-100 %; audiobook speech in disjoint regions). Fresh random 1 s excerpts per chunk, SNR ~ U(-5, 20) dB, speech level ~ U(-35, -15) dBFS, MFCC z-score fit on train only. 15k train / 2.5k val chunks, 30 epochs, seed 42, same CNN architecture.
+- `training/manager_model.pth` / `mfcc_stats.npz` replaced; Week-4 versions kept as `*_week4.*`. `training_manager.py` marked superseded.
+- Results: val 99.7 %, test 100 % (1,320 held-out chunks, -5..15 dB). Stress test (`eval/manager_snr_curve.py`): >= 98 % for every class from -10 to 20 dB; degrades at 25+ dB, erring almost only toward clean_speech. Week-4 manager on the same chunks: 35-50 % at 20 dB, and confused noise classes with each other.
+- MoE with the retrained manager now equals oracle routing on every test item (`results/benchmark/test_final_manager_v2/`), removing the earlier "manager-routed scores are optimistic" caveat.
+- Remaining limitation: test noise is a later part of the same recording session, not a new session/device.
+
 ## 2026-12-06 — Evaluation harness, routing-pipeline fixes, expert re-selection
 Work done with Claude Code (AI-assisted); numbers below are from `eval/` runs saved in `results/benchmark/`.
 
@@ -26,6 +35,6 @@ Work done with Claude Code (AI-assisted); numbers below are from `eval/` runs sa
 - EMF +2.9 dB SI-SDR, +0.42 PESQ, +0.027 STOI; keyboard +0.6 dB; plane +0.4 dB; fan tie; clean speech PESQ 4.64 vs 3.81; switching +1.0 dB, +0.17 PESQ. MoE >= RNNoise on SI-SDR in every class x SNR cell. Full tables: `results/benchmark/RESULTS.md`.
 
 **Known limitations / not done**
-- Manager not retrained; its training noise overlaps the test noise region, so manager-routed scores are optimistic (oracle scores are not). Retraining on a time-split needs sign-off (changes the train/test split).
+- Manager not retrained in this entry (done in entry (b) above).
 - Single speaker (one audiobook narrator) in train, val and test.
 - The midterm's 99.33% / 4,965-parameter figures come from `training/report_audit.py`'s smaller model, not the deployed one.

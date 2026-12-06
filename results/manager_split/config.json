@@ -1,0 +1,50 @@
+{
+  "per_class_train": 3000,
+  "per_class_val": 500,
+  "epochs": 30,
+  "seed": 42,
+  "workers": 10,
+  "noise_region": {
+    "train": [
+      0.0,
+      0.7
+    ],
+    "val": [
+      0.7,
+      0.8
+    ]
+  },
+  "speech_regions": {
+    "train": [
+      [
+        0.0,
+        2900.0
+      ],
+      [
+        12100.0,
+        17900.0
+      ]
+    ],
+    "val": [
+      [
+        6000.0,
+        9000.0
+      ]
+    ]
+  },
+  "snr_range": [
+    -5.0,
+    20.0
+  ],
+  "level_dbfs": [
+    -35.0,
+    -15.0
+  ],
+  "classes": [
+    "clean_speech",
+    "plane_ambiance",
+    "emf_static",
+    "keyboard_clicks",
+    "fan_hum"
+  ]
+}

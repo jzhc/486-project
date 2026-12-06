@@ -5,9 +5,12 @@ text). Noise: last 20% of each noise recording. SNR -5/0/5/10/15 dB, 2 reps
 each, plus 2 clean-only items and 2 "switching" items (noise class changes
 every 5 s, 5 dB). Seed 0. Raw per-item scores: `test_final/scores.csv`.
 
-Caveat: the Manager checkpoint was trained on the first ~300 s of every noise
-file, which overlaps the test noise region, so `moe_manager` routing accuracy
-is optimistic. `moe_oracle` (ground-truth routing) is unaffected.
+Manager: retrained 2026-12-06 with a time-region split
+(`training/train_manager_split.py`): it never saw the test noise region or
+test speech. With it, `moe_manager` = `moe_oracle` on every test item (100%
+routing accuracy on all 1,320 test chunks). Table rows below for MoE (manager)
+are from `test_final_manager_v2/`; the Week-4 MoE column is from `test_final/`
+(Week-4 manager).
 
 ## Mean over SNRs, test split
 
@@ -38,6 +41,31 @@ is optimistic. `moe_oracle` (ground-truth routing) is unaffected.
 
 PESQ-WB delta: EMF +0.17 to +0.62; keyboard/plane +0.00 to +0.05; fan 0.00
 except -0.09 at 15 dB (a few fan chunks misrouted to clean passthrough).
+
+## Manager (retrained, time-region split) — `results/manager_split/`
+
+Chunk accuracy on the test region vs SNR (60 chunks per cell;
+`eval/manager_snr_curve.py`). Trained on SNR -5..20 dB.
+
+| model | class | -10 | 0 | 10 | 15 | 20 | 25 | 30 | 40 dB |
+|---|---|---|---|---|---|---|---|---|---|
+| retrained | plane | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 0.68 | 0.33 | 0.00 |
+| retrained | EMF | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 | 0.77 | 0.07 |
+| retrained | keyboard | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.85 | 0.50 | 0.00 |
+| retrained | fan | 1.00 | 1.00 | 1.00 | 0.98 | 0.98 | 0.77 | 0.20 | 0.00 |
+| Week 4 | plane | 0.95 | 0.98 | 0.98 | 1.00 | 0.83 | 0.38 | 0.08 | 0.00 |
+| Week 4 | EMF | 1.00 | 1.00 | 1.00 | 0.78 | 0.35 | 0.18 | 0.03 | 0.00 |
+| Week 4 | keyboard | 1.00 | 1.00 | 1.00 | 0.92 | 0.73 | 0.58 | 0.22 | 0.07 |
+| Week 4 | fan | 1.00 | 0.98 | 0.98 | 0.90 | 0.50 | 0.17 | 0.00 | 0.00 |
+
+Clean speech: retrained 100%, Week 4 96.7%. Retrained-manager errors are
+almost all "noise -> clean_speech" once the noise is 25+ dB below speech
+(benign: near-clean audio is passed through). The Week-4 manager also confused
+noise classes with each other (e.g. EMF -> keyboard 90 times).
+
+Honest scope: test noise is a *later part of the same recording*, not a new
+recording session or device. 100% here shows generalisation across time,
+SNR, speech content and level, not across recording setups.
 
 ## How to read it
 * The big, reliable win is **structured tonal interference (EMF)**: up to
