@@ -1,0 +1,15 @@
+{
+  "methods": [
+    "noisy",
+    "rnnoise",
+    "blind_emf",
+    "legacy_oracle",
+    "legacy_manager",
+    "moe_oracle",
+    "moe_manager"
+  ],
+  "split": "test",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": null
+}

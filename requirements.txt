@@ -1,0 +1,17 @@
+# Python 3.12 (project venv: rnnoise_env/)
+numpy
+scipy
+soundfile
+librosa
+torch
+torchvision
+torchaudio
+pyrnnoise==0.4.5
+noisereduce
+matplotlib
+thop
+pygame
+# evaluation (eval/)
+pesq
+pystoi
+pandas

@@ -9,7 +9,8 @@ Modes:
             1. Slices audio into 1-second chunks (matching Manager CNN training size).
             2. Manager CNN classifies the dominant acoustic environment (MFCC features).
             3. Dispatches each chunk to the specialized Expert denoiser.
-            4. Reassembles the denoised audio with smooth transitions.
+            4. Runs ONE shared RNNoise over the routed, pre-filtered stream and
+               applies per-route bypass / pause-gate weights (see denoise_moe).
 
 Usage:
   python cleaning/cleaner.py --input <input.wav> --output <output.wav> --mode custom
@@ -32,7 +33,7 @@ _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from cleaning.experts import build_expert_router
+
 from pyrnnoise import RNNoise
 
 
@@ -107,147 +108,191 @@ def _load_manager(model_path: str, stats_path: str, device: torch.device):
     return model, mfcc_mean, mfcc_std, num_classes
 
 
-def _classify_chunk(
-    chunk: np.ndarray,
-    model: ManagerCNN,
-    mfcc_mean: float,
-    mfcc_std: float,
-    device: torch.device,
-) -> tuple[int, bool]:
-    """Extracts MFCCs from a 1-second chunk and detects primary and co-occurring noise."""
-    # Ensure chunk is exactly CHUNK_SAMPLES
+
+
+def _classify_chunk(chunk, model, mfcc_mean, mfcc_std, device) -> int:
+    """MFCC (40 x 94) of one 1 s chunk -> predicted class index."""
     if len(chunk) < CHUNK_SAMPLES:
         chunk = np.pad(chunk, (0, CHUNK_SAMPLES - len(chunk)))
     else:
         chunk = chunk[:CHUNK_SAMPLES]
-
-    mfcc = librosa.feature.mfcc(
-        y=chunk,
-        sr=SAMPLE_RATE,
-        n_mfcc=N_MFCC,
-        hop_length=HOP_LENGTH,
-    )
-    # Expected time steps is 94 for 1 second @ 48kHz, hop=512
-    if mfcc.shape[1] < 94:
-        mfcc = np.pad(mfcc, ((0, 0), (0, 94 - mfcc.shape[1])))
-    else:
-        mfcc = mfcc[:, :94]
-
-    mfcc_norm = (mfcc - mfcc_mean) / mfcc_std
-    tensor = torch.tensor(mfcc_norm, dtype=torch.float32).unsqueeze(0).unsqueeze(0).to(device)
-
+    mfcc = librosa.feature.mfcc(y=chunk, sr=SAMPLE_RATE, n_mfcc=N_MFCC, hop_length=HOP_LENGTH)
+    mfcc = np.pad(mfcc, ((0, 0), (0, max(0, 94 - mfcc.shape[1]))))[:, :94]
+    x = torch.tensor((mfcc - mfcc_mean) / mfcc_std, dtype=torch.float32)[None, None].to(device)
     with torch.no_grad():
-        logits = model(tensor)[0]
-        pred = int(torch.argmax(logits).item())
+        return int(torch.argmax(model(x)[0]).item())
 
-        # Check for co-occurring desk EMF static
-        emf_logit = float(logits[2].item())
-        other_max = max(float(logits[0].item()), float(logits[1].item()), float(logits[4].item()))
-        has_desk_emf = (pred == 2) or (emf_logit > -3.5 and (emf_logit - other_max) > 1.0)
 
-    return pred, has_desk_emf
+def classify_chunks(audio: np.ndarray, device=None) -> np.ndarray:
+    """Manager CNN label for every 1 s chunk of `audio`."""
+    device = device or torch.device("cpu")
+    model, mean, std, _ = _load_manager(MODEL_PATH, STATS_PATH, device)
+    n = int(np.ceil(len(audio) / CHUNK_SAMPLES))
+    return np.array([_classify_chunk(audio[i * CHUNK_SAMPLES:(i + 1) * CHUNK_SAMPLES],
+                                     model, mean, std, device) for i in range(n)])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RNNoise helper
+# ─────────────────────────────────────────────────────────────────────────────
+# RNNoise's output lags its input by 2 frames (960 samples = 20 ms): one frame
+# of buffering plus the 50%-overlap analysis window. Both pipelines remove this
+# delay so outputs are sample-aligned with the input (required for any
+# mixing with an unprocessed path, and for fair SI-SDR/PESQ).
+RNNOISE_DELAY = 2 * FRAME_SIZE
+
+
+def _rnnoise_aligned(audio: np.ndarray):
+    """Run one RNNoise instance over the whole signal.
+    Returns (denoised, vad_per_frame), both aligned to the input timeline."""
+    n = len(audio)
+    total = n + RNNOISE_DELAY                       # extra frames flush the delay
+    total += (-total) % FRAME_SIZE
+    padded = np.pad(audio, (0, total - n))
+    i16 = (padded * 32767.0).clip(-32768, 32767).astype(np.int16)
+    vads, frames = [], []
+    for vad, f in RNNoise(SAMPLE_RATE).denoise_chunk(i16[None, :]):
+        vads.append(float(np.asarray(vad).ravel()[0]))
+        frames.append(f[0])
+    den = np.concatenate(frames).astype(np.float32) / 32767.0
+    vad = np.array(vads, dtype=np.float32)
+    # output frame k describes input frame k-2
+    return den[RNNOISE_DELAY:RNNOISE_DELAY + n], vad[RNNOISE_DELAY // FRAME_SIZE:]
+
+
+def denoise_control(audio: np.ndarray) -> np.ndarray:
+    """Baseline: plain RNNoise over the whole signal (delay-compensated)."""
+    assert audio.ndim == 1
+    return _rnnoise_aligned(audio)[0]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MoE pipeline
+# ─────────────────────────────────────────────────────────────────────────────
+def _runs(labels):
+    """[(label, first_chunk, end_chunk), ...] for consecutive equal labels."""
+    out, start = [], 0
+    for i in range(1, len(labels) + 1):
+        if i == len(labels) or labels[i] != labels[start]:
+            out.append((int(labels[start]), start, i))
+            start = i
+    return out
+
+
+def _smooth(x: np.ndarray, win: int) -> np.ndarray:
+    """Moving average with edge padding (np.convolve 'same' would zero-pad and
+    pull the gain toward 0 at the ends)."""
+    if win <= 1:
+        return x
+    k = np.ones(win, dtype=np.float32) / win
+    xp = np.pad(x, (win // 2, win - 1 - win // 2), mode="edge")
+    return np.convolve(xp, k, mode="valid")
+
+
+def denoise_moe(audio: np.ndarray, labels=None, experts=None,
+                context_s: float = 1.0, xfade: int = 960, gate_smooth: int = 480):
+    """
+    MoE denoiser.
+
+    labels   : class per 1 s chunk (None -> Manager CNN). Passing ground-truth
+               labels gives "oracle routing"; a constant array gives "one expert
+               applied blindly" (ablation).
+    experts  : {class: ExpertSpec}; default cleaning.experts.build_experts().
+
+    Pipeline (all stages see the whole stream, not isolated 1 s chunks):
+      1. Pre-filter each run of same-class chunks with its expert's zero-phase
+         filter, using `context_s` of real neighbouring audio on both sides so
+         filter start-up transients fall outside the run. Adjacent runs are
+         crossfaded over `xfade` samples.
+      2. ONE RNNoise instance denoises the pre-filtered stream (no stale
+         recurrent state on route switches; delay compensated).
+      3. Per-frame mix weight (RNNoise vs bypass) and pause-gate gain are built
+         from the routes + VAD, smoothed over the whole stream, and applied.
+
+    Week-4 version (eval/legacy_experts.py) processed each 1 s chunk
+    independently with one RNNoise per expert. That caused: a 20 ms timeline
+    jump whenever the route switched between passthrough (no delay) and an
+    RNNoise expert; 20 ms of stale audio replayed from an expert's previous
+    chunk on every switch; a -6 dB gain dip at every chunk edge from
+    zero-padded gate smoothing; and filter restarts every second.
+    """
+    from cleaning.experts import build_experts
+
+    assert audio.ndim == 1
+    experts = experts or build_experts()
+    n = len(audio)
+    n_chunks = int(np.ceil(n / CHUNK_SAMPLES))
+    labels = classify_chunks(audio) if labels is None else np.asarray(labels)[:n_chunks]
+    assert len(labels) == n_chunks, (len(labels), n_chunks)
+    ctx = int(context_s * SAMPLE_RATE)
+
+    # 1. pre-filter by runs, with context and crossfades
+    pre = np.zeros(n, dtype=np.float32)
+    wsum = np.zeros(n, dtype=np.float32)
+    half = xfade // 2
+    for cls, c0, c1 in _runs(labels):
+        s, e = c0 * CHUNK_SAMPLES, min(c1 * CHUNK_SAMPLES, n)
+        fs, fe = max(0, s - half), min(n, e + half)      # region this run writes
+        cs, ce = max(0, fs - ctx), min(n, fe + ctx)      # region it filters
+        f = experts[cls].prefilter
+        y = audio[cs:ce] if f is None else f(audio[cs:ce])
+        y = y[fs - cs: fe - cs]
+        w = np.ones(fe - fs, dtype=np.float32)            # linear fade in/out
+        if fs < s:
+            w[: s - fs + half] = np.linspace(0, 1, s - fs + half, dtype=np.float32)
+        if fe > e:
+            w[-(fe - e + half):] = np.linspace(1, 0, fe - e + half, dtype=np.float32)
+        pre[fs:fe] += w * y
+        wsum[fs:fe] += w
+    pre /= np.maximum(wsum, 1e-6)
+
+    # 2. shared RNNoise
+    den, vad = _rnnoise_aligned(pre)
+
+    # 3. routing weights + pause gate (per frame -> per sample, smoothed)
+    n_frames = int(np.ceil(n / FRAME_SIZE))
+    frame_cls = labels[np.minimum(np.arange(n_frames) * FRAME_SIZE // CHUNK_SAMPLES, n_chunks - 1)]
+    use_rn = np.array([experts[c].use_rnnoise for c in frame_cls], dtype=np.float32)
+    use_gate = np.array([experts[c].use_gate for c in frame_cls], dtype=bool)
+    vad = np.pad(vad, (0, max(0, n_frames - len(vad))), mode="edge")[:n_frames]
+    from cleaning.experts import GATE_VAD_THRESHOLD as T
+    gate = np.where(use_gate & (vad < T), np.clip(vad / T, 0.0, 1.0), 1.0).astype(np.float32)
+
+    w_rn = _smooth(np.repeat(use_rn, FRAME_SIZE)[:n], xfade)
+    g = _smooth(np.repeat(gate, FRAME_SIZE)[:n], gate_smooth)
+    return (g * (w_rn * den + (1.0 - w_rn) * pre)).astype(np.float32), labels
 
 
 def process_audio_file(input_file: str, output_file: str, model_type: str = "control"):
     start_time = time.time()
     print(f"\nLoading '{input_file}'...")
-    audio_data, sr = sf.read(input_file, dtype="float32")
-
+    audio, sr = sf.read(input_file, dtype="float32")
     if sr != SAMPLE_RATE:
         raise ValueError(f"Expected {SAMPLE_RATE} Hz, got {sr} Hz. Resample audio first.")
-
-    if audio_data.ndim > 1:
+    if audio.ndim > 1:
         print("  Converting stereo to mono")
-        audio_data = audio_data.mean(axis=1)
-
-    orig_length = len(audio_data)
-    duration_s = orig_length / SAMPLE_RATE
+        audio = audio.mean(axis=1)
+    duration_s = len(audio) / SAMPLE_RATE
     print(f"Duration: {duration_s:.2f} s  |  Processing Mode: '{model_type}'")
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # CONTROL: Baseline RNNoise
-    # ─────────────────────────────────────────────────────────────────────────
     if model_type == "control":
         print("Processing with Baseline RNNoise (Control)...")
-        # Pad to multiple of FRAME_SIZE
-        rem = len(audio_data) % FRAME_SIZE
-        padded_audio = np.pad(audio_data, (0, FRAME_SIZE - rem)) if rem else audio_data
-
-        denoiser = RNNoise(SAMPLE_RATE)
-        i16 = (padded_audio * 32767.0).clip(-32768, 32767).astype(np.int16)
-        audio_2d = np.expand_dims(i16, axis=0)
-
-        out_frames = [f[0] for _, f in denoiser.denoise_chunk(audio_2d)]
-        denoised_audio = np.concatenate(out_frames).astype(np.float32) / 32767.0
-        denoised_audio = denoised_audio[:orig_length]
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # CUSTOM: Mixture-of-Experts (MoE) Pipeline
-    # ─────────────────────────────────────────────────────────────────────────
+        out = denoise_control(audio)
     elif model_type == "custom":
         if not os.path.isfile(MODEL_PATH) or not os.path.isfile(STATS_PATH):
-            raise FileNotFoundError(
-                f"Model weights or stats not found at '{MODEL_PATH}' / '{STATS_PATH}'. "
-                "Run training/training_manager.py first."
-            )
-
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"Loading Manager CNN on {device}...")
-        manager, mfcc_mean, mfcc_std, num_classes = _load_manager(MODEL_PATH, STATS_PATH, device)
+            raise FileNotFoundError(f"Manager weights/stats missing: {MODEL_PATH} / {STATS_PATH}")
+        out, labels = denoise_moe(audio)
         class_map = _load_class_map(CMAP_PATH)
-        print(f"  Recognized classes: {class_map}")
-
-        router = build_expert_router()
-
-        # Split audio into 1-second chunks (48,000 samples)
-        # Pad audio so the last chunk is a full multiple of FRAME_SIZE
-        rem_frame = len(audio_data) % FRAME_SIZE
-        padded_audio = np.pad(audio_data, (0, FRAME_SIZE - rem_frame)) if rem_frame else audio_data
-
-        total_chunks = int(np.ceil(len(padded_audio) / CHUNK_SAMPLES))
-        print(f"Routing {total_chunks} audio segments through MoE system...")
-
-        output_chunks = []
-        class_counts = {i: 0 for i in range(num_classes)}
-
-        for c_idx in range(total_chunks):
-            start = c_idx * CHUNK_SAMPLES
-            end = min(start + CHUNK_SAMPLES, len(padded_audio))
-            chunk = padded_audio[start:end]
-
-            # Ensure chunk is a multiple of FRAME_SIZE for RNNoise
-            rem_c = len(chunk) % FRAME_SIZE
-            if rem_c:
-                chunk = np.pad(chunk, (0, FRAME_SIZE - rem_c))
-
-            # 1. Classify with Manager CNN and detect co-occurring noise
-            noise_class, has_desk_emf = _classify_chunk(chunk, manager, mfcc_mean, mfcc_std, device)
-            class_counts[noise_class] = class_counts.get(noise_class, 0) + 1
-
-            # 2. Denoise with designated Expert (KeyboardClicksExpert applies desk EMF filtering)
-            denoised_chunk = router.denoise_chunk(chunk, noise_class)
-            output_chunks.append(denoised_chunk[: end - start])
-
-        denoised_audio = np.concatenate(output_chunks)[:orig_length]
-
-        # Print routing statistics
-        print("\n" + "=" * 50)
-        print("MoE Routing Statistics:")
+        print("\n" + "=" * 50 + "\nMoE Routing Statistics:\n" + "=" * 50)
+        for c in sorted(class_map):
+            k = int((labels == c).sum())
+            print(f"  [{c}] {class_map[c]:<20}: {k:>4} chunks ({100.0 * k / len(labels):5.1f}%)")
         print("=" * 50)
-        for c_i in range(num_classes):
-            name = class_map.get(c_i, f"class_{c_i}")
-            count = class_counts.get(c_i, 0)
-            pct = (100.0 * count / total_chunks) if total_chunks else 0.0
-            extra = " (Desk Composite with EMF)" if c_i == 3 else ""
-            print(f"  [{c_i}] {name + extra:<32}: {count:>4} chunks ({pct:5.1f}%)")
-        print("=" * 50)
-
     else:
         raise ValueError(f"Unknown mode '{model_type}'. Choose 'control' or 'custom'.")
 
-    # Save output audio
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    sf.write(output_file, denoised_audio, SAMPLE_RATE)
+    sf.write(output_file, out, SAMPLE_RATE)
     elapsed = time.time() - start_time
     print(f"Done in {elapsed:.2f} s ({duration_s / elapsed:.1f}x real-time)!")
     print(f"Saved: {output_file}\n")
@@ -257,17 +302,11 @@ def _parse_args():
     p = argparse.ArgumentParser(description="Audio Denoising Pipeline (Control vs MoE Custom)")
     p.add_argument("--input", "-i", required=True, help="Input WAV file (48 kHz mono)")
     p.add_argument("--output", "-o", required=True, help="Output destination WAV path")
-    p.add_argument(
-        "--mode", "-m", default="control", choices=["control", "custom"],
-        help="'control' = baseline RNNoise | 'custom' = MoE router (default: control)",
-    )
+    p.add_argument("--mode", "-m", default="control", choices=["control", "custom"],
+                   help="'control' = baseline RNNoise | 'custom' = MoE router (default: control)")
     return p.parse_args()
 
 
 if __name__ == "__main__":
     args = _parse_args()
-    process_audio_file(
-        input_file=args.input,
-        output_file=args.output,
-        model_type=args.mode,
-    )
+    process_audio_file(args.input, args.output, args.mode)

@@ -1,0 +1,201 @@
+"""
+benchmark.py
+------------
+Scores denoising methods on reproducible held-out mixtures (eval/data.py) with
+SI-SDR, PESQ-WB and STOI, and saves per-item scores + the run config under
+results/benchmark/<tag>/.
+
+Usage (from repo root, with the project venv):
+    python eval/benchmark.py --split val --tag val_baseline \
+        --methods noisy rnnoise legacy_oracle legacy_manager
+
+    # audio lives outside git; point at the checkout that has the WAVs:
+    python eval/benchmark.py --data-root /path/to/486-project ...
+
+Methods are looked up in METHODS below. Each takes (noisy, item, ctx) and
+returns a 48 kHz float32 array. "oracle" variants route with ground-truth
+labels; "manager" variants route with the Manager CNN.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)
+for p in (_ROOT, _HERE):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from data import build_set, SR  # noqa: E402
+from metrics import score       # noqa: E402
+
+FRAME = 480
+CHUNK = SR
+
+
+# ── shared helpers ──────────────────────────────────────────────────────────
+_manager_cache = {}
+
+
+def _manager():
+    if "m" not in _manager_cache:
+        import torch
+        from cleaning.cleaner import _load_manager, MODEL_PATH, STATS_PATH
+        dev = torch.device("cpu")
+        model, mean, std, _ = _load_manager(MODEL_PATH, STATS_PATH, dev)
+        _manager_cache["m"] = (model, mean, std, dev)
+    return _manager_cache["m"]
+
+
+def manager_labels(noisy: np.ndarray) -> np.ndarray:
+    from cleaning.cleaner import _classify_chunk
+    model, mean, std, dev = _manager()
+    n = int(np.ceil(len(noisy) / CHUNK))
+    return np.array([_classify_chunk(noisy[i * CHUNK:(i + 1) * CHUNK], model, mean, std, dev)
+                     for i in range(n)])
+
+
+# ── methods ─────────────────────────────────────────────────────────────────
+def m_noisy(x, item, ctx):
+    return x
+
+
+def m_rnnoise(x, item, ctx):
+    from cleaning.cleaner import denoise_control
+    return denoise_control(x)
+
+
+def _legacy(x, labels):
+    """Week-4 pipeline, reproduced exactly: independent 1 s chunks, one RNNoise
+    instance per expert, no delay compensation, no crossfade."""
+    import legacy_experts
+    router = legacy_experts.build_expert_router()
+    rem = len(x) % FRAME
+    xp = np.pad(x, (0, FRAME - rem)) if rem else x
+    out = []
+    for i in range(int(np.ceil(len(xp) / CHUNK))):
+        ch = xp[i * CHUNK:(i + 1) * CHUNK]
+        out.append(router.denoise_chunk(ch, int(labels[min(i, len(labels) - 1)]))[: len(ch)])
+    return np.concatenate(out)[: len(x)]
+
+
+def m_legacy_oracle(x, item, ctx):
+    return _legacy(x, item.labels)
+
+
+def m_legacy_manager(x, item, ctx):
+    return _legacy(x, ctx["mgr_labels"])
+
+
+def _moe(x, labels, **kw):
+    from cleaning.cleaner import denoise_moe
+    return denoise_moe(x, labels=labels, **kw)[0]
+
+
+def m_moe_oracle(x, item, ctx):
+    return _moe(x, item.labels)
+
+
+def m_moe_manager(x, item, ctx):
+    return _moe(x, ctx["mgr_labels"])
+
+
+def m_blind_emf(x, item, ctx):
+    """Ablation: the strongest DSP expert (EMF comb + RNNoise) applied to every
+    chunk with no manager. If MoE beats this, routing - not just extra DSP -
+    is contributing."""
+    return _moe(x, np.full(int(np.ceil(len(x) / CHUNK)), 2))
+
+
+METHODS = {
+    "blind_emf": m_blind_emf,
+    "noisy": m_noisy,
+    "rnnoise": m_rnnoise,
+    "legacy_oracle": m_legacy_oracle,
+    "legacy_manager": m_legacy_manager,
+    "moe_oracle": m_moe_oracle,
+    "moe_manager": m_moe_manager,
+}
+
+
+def register(name, fn):
+    METHODS[name] = fn
+
+
+# ── runner ──────────────────────────────────────────────────────────────────
+def _run_item(args):
+    item, methods, extra_module = args
+    if extra_module:
+        __import__(extra_module)  # lets sweep scripts register extra methods
+    ctx = {}
+    if any("manager" in m for m in methods):
+        ctx["mgr_labels"] = manager_labels(item.noisy)
+    rows = []
+    for m in methods:
+        t0 = time.perf_counter()
+        y = METHODS[m](item.noisy, item, ctx)
+        dt = time.perf_counter() - t0
+        assert len(y) == len(item.clean), (m, len(y), len(item.clean))
+        s = score(item.clean, y)
+        row = {"item": item.name, "cls": item.cls, "snr_db": item.snr_db, "method": m,
+               "rtf": dt / (len(y) / SR), **s}
+        if "mgr_labels" in ctx:
+            row["mgr_acc"] = float(np.mean(ctx["mgr_labels"][: len(item.labels)] == item.labels))
+        rows.append(row)
+    return rows
+
+
+def run(methods, split="val", seed=0, data_root=_ROOT, tag=None, workers=None,
+        extra_module=None, **set_kw):
+    import pandas as pd
+    items = build_set(data_root, split=split, seed=seed, **set_kw)
+    print(f"{len(items)} items, methods={methods}", flush=True)
+    rows = []
+    with ProcessPoolExecutor(max_workers=workers or min(8, os.cpu_count() or 1)) as ex:
+        for r in ex.map(_run_item, [(it, methods, extra_module) for it in items]):
+            rows.extend(r)
+    df = pd.DataFrame(rows)
+    if tag:
+        out = os.path.join(_ROOT, "results", "benchmark", tag)
+        os.makedirs(out, exist_ok=True)
+        df.to_csv(os.path.join(out, "scores.csv"), index=False)
+        with open(os.path.join(out, "config.json"), "w") as f:
+            json.dump({"methods": methods, "split": split, "seed": seed,
+                       "set_kw": set_kw, "extra_module": extra_module}, f, indent=2)
+        print(f"saved {out}")
+    return df
+
+
+def summarize(df):
+    import pandas as pd
+    pd.set_option("display.width", 200)
+    names = {-1: "switching", 0: "clean_only", 1: "plane", 2: "emf", 3: "keyboard", 4: "fan"}
+    df = df.copy()
+    df["class"] = df["cls"].map(names)
+    print("\nMean over SNRs (per class):")
+    print(df.pivot_table(index="class", columns="method", values=["si_sdr", "pesq_wb", "stoi"],
+                         aggfunc="mean").round(3).to_string())
+    print("\nMean lag (samples) per method:", df.groupby("method")["lag"].mean().round(1).to_dict())
+    if "mgr_acc" in df:
+        print("Manager chunk accuracy:", df.groupby("class")["mgr_acc"].mean().round(3).to_dict())
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--methods", nargs="+", default=["noisy", "rnnoise", "moe_oracle", "moe_manager"])
+    ap.add_argument("--split", default="val", choices=["val", "test"])
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--tag", default=None)
+    ap.add_argument("--data-root", default=_ROOT)
+    ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--extra-module", default=None)
+    a = ap.parse_args()
+    summarize(run(a.methods, a.split, a.seed, a.data_root, a.tag, a.workers, a.extra_module))

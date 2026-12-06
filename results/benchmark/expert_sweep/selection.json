@@ -1,0 +1,11 @@
+{
+  "rule": "max PESQ-WB s.t. SI-SDR and STOI >= plain RNNoise; else RNNoise",
+  "split": "val",
+  "seed": 0,
+  "selection": {
+    "1": "prefilter+rnnoise",
+    "2": "prefilter+rnnoise",
+    "3": "hpf50+rnnoise",
+    "4": "rnnoise"
+  }
+}
