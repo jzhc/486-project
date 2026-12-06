@@ -1,0 +1,221 @@
+"""
+make_figures.py
+---------------
+Builds every report/presentation figure from the saved result files (CSV/NPY
+under results/), so figures are always reproducible from the data. Only the
+spectrogram figure re-runs audio (one 30 s test item) and needs --data-root.
+
+Usage: python eval/make_figures.py --data-root /path/to/486-project
+Writes results/figures/*.png (300 dpi) and *.pdf.
+
+Colours: validated categorical palette (dataviz skill, light mode; CVD-safe).
+Every series also has its own marker/hatch so identity is never colour-only.
+"""
+
+import argparse
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)
+# raw audio (WAVs, gitignored) lives under the repo root, one level above development/
+DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
+for p in (_ROOT, _HERE):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+RES = os.path.join(_ROOT, "results")
+MAIN_RUN, OOD_RUN = "test_v3", "test_ood_v3"   # results/benchmark/<run>/scores.csv
+OUT = os.path.join(os.path.dirname(_ROOT), "deliverables", "report", "figures")
+INK, MUTED, GRID = "#1f2328", "#59636e", "#e6e8eb"
+STYLE = {  # method -> (label, colour, marker, hatch)
+    "rnnoise": ("RNNoise (baseline)", "#257de0", "o", ""),
+    "moe_manager_fb": ("MoE (ours)", "#f47230", "s", ""),
+    "moe_stream": ("MoE, streaming (causal)", "#6a4ce2", "v", "xx"),
+    "rnnoise_dry": ("RNNoise + dry mix (no routing)", "#257de0", "o", "\\\\"),
+    "blind_emf": ("EMF expert on all audio (no routing)", "#00b894", "^", "//"),
+    "legacy_oracle": ("Week-4 MoE (oracle routing)", "#f2a600", "D", ".."),
+}
+CLASSES = [(2, "EMF static"), (3, "Keyboard clicks"), (1, "Plane ambiance"), (4, "Fan hum")]
+
+plt.rcParams.update({
+    "font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "legend.fontsize": 7.5,
+    "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED,
+    "text.color": INK, "axes.spines.top": False, "axes.spines.right": False,
+    "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
+    "lines.linewidth": 2, "lines.markersize": 5, "savefig.dpi": 300, "font.family": "DejaVu Sans",
+})
+
+
+def _save(fig, name):
+    os.makedirs(OUT, exist_ok=True)
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(OUT, f"{name}.{ext}"), bbox_inches="tight")
+    plt.close(fig)
+    print("wrote", name)
+
+
+def fig_snr_improvement():
+    """SI-SDR and PESQ improvement over the noisy input vs input SNR, per class."""
+    df = pd.read_csv(os.path.join(RES, "benchmark", MAIN_RUN, "scores.csv"))
+    df = df[df.cls > 0]
+    methods = ["legacy_oracle", "blind_emf", "rnnoise", "moe_stream", "moe_manager_fb"]
+    fig, axes = plt.subplots(2, 4, figsize=(7.2, 3.9), sharex=True, sharey="row")
+    for row, (metric, ylab) in enumerate([("si_sdr", "ΔSI-SDR vs noisy (dB)"),
+                                          ("pesq_wb", "ΔPESQ-WB vs noisy")]):
+        piv = df.pivot_table(index=["cls", "snr_db"], columns="method", values=metric)
+        for col, (cls, title) in enumerate(CLASSES):
+            ax = axes[row, col]
+            p = piv.loc[cls]
+            for m in methods:
+                lab, c, mk, _ = STYLE[m]
+                ax.plot(p.index, p[m] - p["noisy"], color=c, marker=mk, label=lab,
+                        zorder=3 if m == "moe_manager_fb" else 2,
+                        ls="--" if m == "moe_stream" else "-")
+            ax.axhline(0, color=MUTED, lw=0.8)
+            if row == 0:
+                ax.set_title(title)
+            if col == 0:
+                ax.set_ylabel(ylab)
+            if row == 1:
+                ax.set_xlabel("Input SNR (dB)")
+            ax.set_xticks([-5, 0, 5, 10, 15])
+    h, l = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.07))
+    fig.tight_layout()
+    _save(fig, "fig_snr_improvement")
+
+
+def fig_ablation():
+    """Delta vs RNNoise for each condition: where does the gain come from?"""
+    df = pd.read_csv(os.path.join(RES, "benchmark", MAIN_RUN, "scores.csv"))
+    names = {2: "EMF", 3: "Keyboard", 1: "Plane", 4: "Fan", -1: "Switching", 0: "Clean\nspeech"}
+    order = [2, 3, 1, 4, -1, 0]
+    methods = ["legacy_oracle", "blind_emf", "rnnoise_dry", "moe_manager_fb"]
+    g = df.groupby(["cls", "method"])[["si_sdr", "pesq_wb"]].mean()
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.6))
+    for ax, metric, ylab in [(axes[0], "pesq_wb", "ΔPESQ-WB vs RNNoise"),
+                             (axes[1], "si_sdr", "ΔSI-SDR vs RNNoise (dB)")]:
+        cls_list = order if metric == "pesq_wb" else order[:-1]   # clean SI-SDR is ~infinite
+        x = np.arange(len(cls_list))
+        w = 0.2
+        for i, m in enumerate(methods):
+            lab, c, _, hatch = STYLE[m]
+            vals = [g.loc[(k, m), metric] - g.loc[(k, "rnnoise"), metric] for k in cls_list]
+            ax.bar(x + (i - 1.5) * (w + 0.02), vals, w, color=c, hatch=hatch, edgecolor="white",
+                   linewidth=0.5, label=lab)
+        ax.axhline(0, color=MUTED, lw=0.8)
+        ax.set_xticks(x, [names[k] for k in cls_list], rotation=0)
+        ax.set_ylabel(ylab)
+        ax.grid(axis="x", visible=False)
+    axes[1].annotate("Week-4 MoE:\n−7.0 dB (clipped)", xy=(4 - 0.33, -3.2), xytext=(2.0, -2.6),
+                     fontsize=7, color=INK, va="center",
+                     arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.8))
+    axes[1].set_ylim(-3.5, 4.0)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.14))
+    fig.tight_layout()
+    _save(fig, "fig_ablation")
+
+
+def fig_manager():
+    """(a) manager accuracy vs SNR, Week-4 vs retrained; (b) fallback threshold sweep."""
+    curve = pd.read_csv(os.path.join(RES, "manager_split", "snr_curve.csv"))
+    curve = curve.set_index(["model", "y"])
+    snrs = [float(c) for c in curve.columns]
+    fb = pd.read_csv(os.path.join(RES, "manager_split", "fallback_sweep.csv"))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.6))
+    for model, lab, c, mk in [("week4", "Week-4 manager (leaky split)", "#f2a600", "D"),
+                              ("time_split", "Retrained (time-region split)", "#f47230", "s")]:
+        m = curve.loc[model].astype(float)
+        a.fill_between(snrs, m.min(), m.max(), color=c, alpha=0.18, lw=0)
+        a.plot(snrs, m.mean(), color=c, marker=mk, label=lab)
+    a.axvspan(-5, 20, color=GRID, alpha=0.5, lw=0)
+    a.text(7.5, 0.55, "training\nSNR range", ha="center", fontsize=7, color=MUTED)
+    a.set_xlabel("Input SNR (dB)")
+    a.set_ylabel("Chunk accuracy (held-out)")
+    a.set_title("(a) Manager accuracy vs SNR (held-out)")
+    a.set_ylim(0, 1.03)
+    a.legend(frameon=False, loc="lower left")
+    for col, lab, c, mk in [("indist_fallback_rate", "Known noise sent to fallback", "#257de0", "o"),
+                            ("pink_noise_fallback_rate", "Unseen pink noise caught", "#00b894", "^"),
+                            ("babble_fallback_rate", "Unseen babble caught", "#6a4ce2", "v")]:
+        b.plot(fb.threshold, fb[col], color=c, marker=mk, label=lab)
+    b.axvline(0.9, color=MUTED, lw=0.8, ls="--")
+    b.text(0.902, 0.5, "chosen\n0.90", fontsize=7, color=MUTED)
+    b.set_xlabel("Confidence threshold")
+    b.set_ylabel("Fraction of chunks → RNNoise")
+    b.set_title("(b) Confidence fallback (validation data)")
+    b.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.3), ncol=1)
+    # caption note: line = mean of the 4 noise classes, band = min-max
+    fig.tight_layout()
+    _save(fig, "fig_manager")
+
+
+def fig_ood():
+    df = pd.read_csv(os.path.join(RES, "benchmark", OOD_RUN, "scores.csv"))
+    g = df.groupby(["cls", "method"])[["pesq_wb", "si_sdr"]].mean()
+    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    conds = [(-3, "Pink noise"), (-2, "Babble")]
+    x = np.arange(len(conds))
+    for i, (m, lab, c, hatch) in enumerate([("moe_manager", "MoE, argmax routing", "#f2a600", ".."),
+                                           ("moe_manager_fb", "MoE + confidence fallback", "#f47230", "")]):
+        v = [g.loc[(k, m), "pesq_wb"] - g.loc[(k, "rnnoise"), "pesq_wb"] for k, _ in conds]
+        bars = ax.bar(x + (i - 0.5) * 0.36, v, 0.34, color=c, hatch=hatch, edgecolor="white", label=lab)
+        for r, val in zip(bars, v):
+            ax.text(r.get_x() + r.get_width() / 2, val + (0.006 if val >= 0 else -0.006),
+                    f"{val:+.3f}", ha="center", va="bottom" if val >= 0 else "top", fontsize=7)
+    ax.axhline(0, color=MUTED, lw=0.8)
+    ax.set_xticks(x, [n for _, n in conds])
+    ax.set_ylabel("ΔPESQ-WB vs RNNoise")
+    ax.set_title("Noise types the manager never saw")
+    ax.grid(axis="x", visible=False)
+    ax.set_ylim(-0.24, 0.06)
+    ax.legend(frameon=False, loc="lower right", fontsize=7)
+    fig.tight_layout()
+    _save(fig, "fig_ood")
+
+
+def fig_emf_spectrogram(data_root):
+    import librosa
+    from data import build_set
+    from cleaning.cleaner import denoise_control, denoise_moe
+    item = next(i for i in build_set(data_root, "test", 0) if i.name == "emf_static_snr+0_r0")
+    sl = slice(0, 6 * 48000)
+    sigs = [("Noisy input (EMF static, 0 dB)", item.noisy),
+            ("RNNoise", denoise_control(item.noisy)),
+            ("MoE (EMF expert)", denoise_moe(item.noisy)[0]),
+            ("Clean reference", item.clean)]
+    fig, axes = plt.subplots(1, 4, figsize=(7.2, 2.4), sharey=True)
+    ref = np.max(np.abs(librosa.stft(item.noisy[sl], n_fft=4096, hop_length=512)))
+    for ax, (t, x) in zip(axes, sigs):
+        S = librosa.amplitude_to_db(np.abs(librosa.stft(x[sl], n_fft=4096, hop_length=512)), ref=ref)
+        f = librosa.fft_frequencies(sr=48000, n_fft=4096)
+        tt = librosa.frames_to_time(np.arange(S.shape[1]), sr=48000, hop_length=512)
+        im = ax.pcolormesh(tt, f / 1000, S, vmin=-90, vmax=0, cmap="magma", shading="auto",
+                           rasterized=True)
+        ax.set_ylim(0, 8)
+        ax.set_title(t, fontsize=8)
+        ax.set_xlabel("Time (s)")
+        ax.grid(False)
+    axes[0].set_ylabel("Frequency (kHz)")
+    cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.01)
+    cb.set_label("dB")
+    _save(fig, "fig_emf_spectrogram")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data-root", default=DATA_ROOT)
+    a = ap.parse_args()
+    fig_snr_improvement()
+    fig_ablation()
+    fig_manager()
+    fig_ood()
+    fig_emf_spectrogram(a.data_root)

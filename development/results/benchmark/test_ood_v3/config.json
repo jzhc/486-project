@@ -1,0 +1,14 @@
+{
+  "methods": [
+    "noisy",
+    "rnnoise",
+    "moe_manager",
+    "moe_manager_fb",
+    "moe_stream"
+  ],
+  "split": "test",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": null,
+  "ood": true
+}

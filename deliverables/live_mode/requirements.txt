@@ -1,0 +1,8 @@
+# Live-mode only. Python 3.10+ (developed on 3.12).
+numpy
+scipy
+soundfile
+librosa
+torch
+pyrnnoise==0.4.5
+sounddevice
