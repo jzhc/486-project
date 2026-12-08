@@ -15,4 +15,5 @@ pygame
 pesq
 pystoi
 pandas
+scikit-learn   # classifier comparison (training/compare_classifiers.py)
 sounddevice    # live mic demo (cleaning/live.py)

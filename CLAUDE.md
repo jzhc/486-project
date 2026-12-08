@@ -166,6 +166,7 @@ the audio exists only in the main checkout, not in git or worktrees.
 | `development/training/mix_noise.py` | Mixes speech + noise at one fixed SNR per class (`CLASS_CONFIGS`). Deterministic, no seed needed. |
 | `development/training/extract_features.py` | 1 s chunks → 40×94 MFCCs (hop 512). Writes `X_features.npy`, `y_labels.npy`, `mfcc_stats.npz` (one **global scalar** mean/std, fit on all data incl. test), `class_map.txt`. |
 | `development/training/train_manager_split.py` | **Current** manager training: time-region split, random SNR/level augmentation. Results in `development/results/manager_split/`. |
+| `development/training/compare_classifiers.py` | Second-algorithm study: CNN vs logreg/SVM/RF/GBoost/MLP/ensemble on the same leak-free chunks (160 MFCC summary features). Writes `results/classifier_compare/` and `training/manager_alt.joblib` (selected: logreg). Feature cache in `results/classifier_compare/_cache/` (gitignored). |
 | `development/training/training_manager.py` | (Superseded, leaky) Week-4 trainer of the ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
 | `development/training/manager_model.pth`, `mfcc_stats.npz`, `class_map.txt`, `X_features.npy`, `y_labels.npy` | Committed checkpoint and features. |
 | `training/report_audit.py` *(untracked, repo root; not moved)* | Generates the midterm figure. Uses a **different, smaller CNN** (2 conv, no BN, 4,965 params, 10 epochs) than the deployed model. |

@@ -111,6 +111,73 @@ Robustness test: test-split EMF noise frequency-shifted x0.8 and x1.15
   and +-0.02 PESQ on plane/fan; not worth the complexity.
 * RNNoise run twice (cascade): plane -2.6 dB, fan -2.9 dB. Rejected.
 
+## Second algorithm 1: manager classifier comparison — `../classifier_compare/`
+
+`training/compare_classifiers.py`. Same leak-free train/val chunks as the CNN
+(15,000 / 2,500, seeds 42/43); same 1,320 test chunks; same SNR stress chunks.
+The CNN sees the full 40x94 MFCC matrix; the other models see 160 summary
+features (mean/std over time of the 40 MFCCs and of their first difference).
+Hyperparameters chosen on validation. "Unseen noise flagged" = share of
+pink/babble validation chunks below each model's own fallback threshold
+(largest threshold with <= 1 % in-distribution fallback). Latency: one chunk,
+one thread, MFCC extraction (1.4 ms, shared) excluded.
+
+| model | val acc | test acc | stress acc -10..20 dB | stress acc 25..40 dB | pink flagged | babble flagged | size | ms/chunk |
+|---|---|---|---|---|---|---|---|---|
+| **CNN (deployed)** | **99.68 %** | 100 % | **99.8 %** | 42.9 % | 95 % | **39 %** | 32,485 params | 0.39 |
+| logistic regression | 99.56 % | 100 % | 99.6 % | 41.1 % | 81 % | 16 % | **805 params** | **0.11** |
+| RBF SVM | 99.60 % | 100 % | 99.5 % | **47.4 %** | 61 % | 14 % | 355,880 (SVs) | 0.25 |
+| random forest | 99.16 % | 99.92 % | 98.7 % | 31.8 % | **98 %** | 4 % | 287,982 nodes | 25.5 |
+| gradient boosting | 99.36 % | 99.92 % | 99.1 % | 33.6 % | 84 % | 12 % | 46,435 nodes | 2.3 |
+| MLP (128, 64) | 99.44 % | 100 % | 99.6 % | 44.6 % | 69 % | 15 % | 29,189 params | 0.12 |
+| soft-vote ensemble (RF+GB+MLP) | 99.44 % | 100 % | 99.6 % | 37.1 % | 90 % | 16 % | mixed | 10.3 |
+
+* Inside the training SNR range every model is >= 98.7 % accurate: the five
+  classes are easy to separate from MFCC statistics. A 805-parameter linear
+  model is within 0.12 % of the CNN.
+* The CNN's real advantage is **knowing when it does not know**: at a
+  threshold with the same 1 % in-distribution cost it flags 39 % of babble
+  chunks (next best 16 %) and 95 % of pink noise. That matters because the
+  fallback is what protects unseen noise (see unseen-noise table).
+* Above 20 dB SNR every model degrades the same way (noise becomes inaudible;
+  errors go to clean_speech).
+
+**End to end** (`test_alg2/`, `test_ood_alg2/`): MoE routed by the logistic
+regression (pre-set rule: best validation accuracy, ties -> fastest), with its
+own threshold (0.7). Known noise: identical to the CNN-routed MoE in every
+class (EMF 12.60 dB / 2.665, keyboard 9.78 / 2.049, plane 9.08 / 2.449, fan
+7.53 / 1.808, switching 11.01 / 2.447); clean speech PESQ 4.636 vs 4.644 (one
+chunk routed differently). Unseen pink: 11.07 dB / 1.995 (CNN 11.06 / 1.982).
+Babble: 0.97 dB / 1.247 (CNN 1.14 / 1.246).
+Conclusion: for this task the classifier choice barely changes denoising; the
+CNN is kept for its better out-of-distribution detection and because it is
+still tiny (0.4 ms per second of audio).
+
+## Second algorithm 2: classical spectral gating — `specgate_sweep/`, `test_alg2/`
+
+Spectral gating (noisereduce, used on its own instead of RNNoise). At library
+defaults it destroys speech (test EMF SI-SDR 3.05 dB, below the 5.0 dB input),
+so it was tuned on validation (`eval/sweep_specgate.py`; grid stationary x
+prop_decrease 0.25-1.0; rule max PESQ): stationary, prop_decrease 0.75.
+
+| class | noisy | spectral gating (tuned) | RNNoise | **MoE** |
+|---|---|---|---|---|
+| EMF | 5.01 / 1.52 | 5.57 / 1.81 | 9.11 / 2.15 | **12.60 / 2.66** |
+| keyboard | 5.01 / 1.29 | 4.34 / 1.40 | 9.18 / 2.03 | **9.78 / 2.05** |
+| plane | 5.00 / 1.67 | 5.12 / 1.91 | 8.38 / 2.32 | **9.08 / 2.45** |
+| fan | 5.02 / 1.21 | 3.98 / 1.38 | 7.25 / 1.81 | **7.53 / 1.81** |
+| switching | 5.63 / 1.45 | 6.77 / 1.66 | 9.86 / 2.20 | **11.01 / 2.45** |
+| clean (PESQ) | 4.64 | 4.17 | 3.81 | **4.64** |
+| babble (unseen) | 4.97 / 1.23 | **4.48 / 1.35** | -0.66 / 1.22 | 1.14 / 1.25 |
+
+(SI-SDR dB / PESQ-WB, test means.) The classical method improves PESQ over the
+input but lags RNNoise by 0.3-0.6 PESQ and 3-5 dB SI-SDR. Its one win is babble, where it
+does the least damage (it barely changes the signal).
+
+DeepFilterNet (a stronger neural 48 kHz denoiser) was planned as a third
+baseline but could not be installed: no prebuilt package for this platform and
+Python version, and building it needs a Rust toolchain.
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,

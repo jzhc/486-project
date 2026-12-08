@@ -14,7 +14,10 @@ RNNoise, EMF static improves by +3.5 dB SI-SDR and +0.52 PESQ-WB (up to +4.9 dB
 at low SNR), plane by +0.7 dB / +0.13 PESQ, keyboard by +0.6 dB and fan by
 +0.3 dB. Clean speech is left untouched (PESQ 4.64 vs 3.81). MoE is ≥ RNNoise
 on SI-SDR in every class × SNR cell. The causal streaming version is within
-~1 dB of offline. Full tables:
+~1 dB of offline. Six manager classifiers were compared (CNN, logistic
+regression, SVM, random forest, gradient boosting, MLP): all route known noise
+equally well, but the CNN flags unseen noise far better. A tuned classical
+spectral-gating denoiser stays 3–5 dB behind RNNoise. Full tables:
 [`development/results/benchmark/RESULTS.md`](development/results/benchmark/RESULTS.md).
 Figures: [`deliverables/report/figures/`](deliverables/report/figures/).
 
@@ -109,6 +112,8 @@ Run from the repo root, in this order. Each step writes CSV/JSON (+ config) unde
 | 5. Main benchmark (test) | `python development/eval/benchmark.py --split test --tag test_v3 --methods noisy rnnoise rnnoise_dry blind_emf legacy_oracle moe_oracle moe_manager_nodry moe_manager_fb moe_stream` | `development/results/benchmark/test_v3/scores.csv` |
 | 6. Unseen-noise benchmark | `python development/eval/benchmark.py --split test --ood --tag test_ood_v3 --methods noisy rnnoise moe_manager moe_manager_fb moe_stream` | `development/results/benchmark/test_ood_v3/` |
 | 7. Real-world clips | `python development/eval/ood_real.py` | `development/results/ood_real/summary.csv` + output WAVs next to the inputs |
+| 7b. Classifier comparison (6 models) | `python development/training/compare_classifiers.py` | `development/results/classifier_compare/`, `development/training/manager_alt.joblib` |
+| 7c. Second-algorithm benchmarks | `python development/eval/sweep_specgate.py`, then `python development/eval/benchmark.py --split test --tag test_alg2 --methods moe_alt_fb specgate specgate_default` (and `--ood --tag test_ood_alg2 --methods moe_alt_fb specgate`) | `development/results/benchmark/{specgate_sweep,test_alg2,test_ood_alg2}/` |
 | 8. Figures | `python development/eval/make_figures.py` | `deliverables/report/figures/` |
 | 9. Demo clips | `python development/eval/make_demo_clips.py` | `deliverables/demo/*.wav` |
 
@@ -119,7 +124,8 @@ Benchmark methods: `noisy` (input), `rnnoise` (baseline), `rnnoise_dry` (RNNoise
 baseline), `blind_emf` (EMF expert applied to everything, no manager; ablation), `legacy_oracle` (Week-4
 pipeline), `moe_oracle` (ground-truth routing), `moe_manager` (manager, argmax), `moe_manager_nodry`
 (no dry mix), `moe_manager_fb` (manager + confidence fallback; what the CLI uses), `moe_stream` (causal
-streaming version).
+streaming version), `moe_alt_fb` (MoE routed by the logistic-regression manager), `specgate` /
+`specgate_default` (classical spectral gating on its own, tuned / library defaults).
 
 Metrics: SI-SDR at 48 kHz; PESQ wideband after resampling to 16 kHz; STOI (pystoi).
 RNNoise's 20 ms output delay is compensated inside the pipeline; the scorer

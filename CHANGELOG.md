@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-07 — Second algorithms: manager classifier comparison + classical denoising baseline
+AI-assisted (Claude Code). Course requirement: try at least two algorithms and compare them.
+
+- **Classifier comparison** (`development/training/compare_classifiers.py`): logistic regression, RBF SVM, random forest, gradient boosting, MLP and a soft-vote ensemble, on exactly the CNN's leak-free training chunks. Inputs are 160 engineered features (mean/std of MFCCs and their deltas); hyperparameters were chosen on validation.
+  - **Accuracy:** every model is ≥ 98.7 % accurate in −10…20 dB. Logistic regression (805 params) reaches 99.56 % val vs the CNN's 99.68 %.
+  - **Unseen noise:** the CNN flags 39 % of unseen babble at the 1 % fallback threshold; the others flag 4–16 %.
+  - **End to end:** MoE routed by logistic regression (`moe_alt_fb`) scores identically to the CNN-routed MoE on known noise and on pink noise. The CNN is kept for its better out-of-distribution detection.
+- **Classical denoising baseline** (`eval/sweep_specgate.py`; methods `specgate`, `specgate_default`): spectral gating (noisereduce) on its own.
+  - At library defaults it is worse than the noisy input. Tuned on validation (stationary, 75 %), it improves PESQ over the input but stays 3–5 dB SI-SDR behind RNNoise.
+  - It is the best method on unseen babble, because it changes the signal least.
+- **DeepFilterNet:** not installable (no prebuilt package; building needs Rust). Noted in the paper as future work.
+- **Docs:** new figure `fig_classifiers`; new sections in RESULTS.md and the paper (classifier table, figure, classical-baseline subsection, new references); README reproduction steps 7b/7c.
+
 ## 2026-12-06 (e) — Repo split into development/ and deliverables/
 AI-assisted (Claude Code). No algorithm or result changes.
 

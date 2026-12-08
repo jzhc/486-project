@@ -3,3 +3,4 @@ rnnoise_env/
 *.mp3
 __pycache__/
 .DS_Store
+_cache/

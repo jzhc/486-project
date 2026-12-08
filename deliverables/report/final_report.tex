@@ -38,7 +38,7 @@
 \email{jzhc@uw.edu}
 
 \begin{abstract}
-RNNoise is a widely used real-time, full-band (48\,kHz) speech enhancer that pairs DSP with one small generalist recurrent network. A single model must handle every noise environment, and it visibly leaks narrowband, tonal interference such as switch-mode power-supply (SMPS) buzz. We ask whether a lightweight Mixture-of-Experts (MoE) can beat RNNoise on specific noise types while preserving speech. A 32k-parameter CNN \emph{manager} classifies each 1\,s chunk from 40-band MFCCs into one of five classes (clean speech, plane cabin, EMF/SMPS static, keyboard clicks, fan hum) and routes it to an \emph{expert}: a zero-phase DSP pre-filter in front of one shared RNNoise instance, with a confidence fallback to plain RNNoise and an SNR-dependent dry/wet mix that undoes RNNoise's over-suppression at high SNR. The EMF expert estimates the buzz fundamental from the audio itself. Experts were selected on a validation split with a ``do no harm'' rule. On held-out audio from $-5$ to $15$\,dB SNR, the MoE improves SI-SDR over RNNoise by $+3.5$\,dB on EMF static (up to $+4.9$\,dB at low SNR) with $+0.52$ PESQ-WB, by $+0.7$\,dB on plane, $+0.6$\,dB on keyboard and $+0.3$\,dB on fan noise, and leaves clean speech untouched (PESQ 4.64 vs.\ 3.81). It never scores below RNNoise on SI-SDR in any class--SNR cell. A causal streaming version (about 41\,ms algorithmic latency) stays within about 1\,dB of the offline system. Ablations show that most single-environment gains come from the expert filtering, while routing contributes by protecting clean speech and choosing when to hold back. We also document a flawed earlier evaluation (a leaky split that reported 100\% manager accuracy) and four chunk-boundary bugs that made an earlier version worse than RNNoise on changing noise.
+RNNoise is a widely used real-time, full-band (48\,kHz) speech enhancer that pairs DSP with one small generalist recurrent network. A single model must handle every noise environment, and it visibly leaks narrowband, tonal interference such as switch-mode power-supply (SMPS) buzz. We ask whether a lightweight Mixture-of-Experts (MoE) can beat RNNoise on specific noise types while preserving speech. A 32k-parameter CNN \emph{manager} classifies each 1\,s chunk from 40-band MFCCs into one of five classes (clean speech, plane cabin, EMF/SMPS static, keyboard clicks, fan hum) and routes it to an \emph{expert}: a zero-phase DSP pre-filter in front of one shared RNNoise instance, with a confidence fallback to plain RNNoise and an SNR-dependent dry/wet mix that undoes RNNoise's over-suppression at high SNR. The EMF expert estimates the buzz fundamental from the audio itself. Experts were selected on a validation split with a ``do no harm'' rule. On held-out audio from $-5$ to $15$\,dB SNR, the MoE improves SI-SDR over RNNoise by $+3.5$\,dB on EMF static (up to $+4.9$\,dB at low SNR) with $+0.52$ PESQ-WB, by $+0.7$\,dB on plane, $+0.6$\,dB on keyboard and $+0.3$\,dB on fan noise, and leaves clean speech untouched (PESQ 4.64 vs.\ 3.81). It never scores below RNNoise on SI-SDR in any class--SNR cell. A causal streaming version (about 41\,ms algorithmic latency) stays within about 1\,dB of the offline system. Comparing six manager classifiers shows that an 805-parameter logistic regression routes as well as the CNN on known noise, but the CNN is far better at flagging unseen noise for the fallback; a tuned classical spectral-gating denoiser stays well behind RNNoise. Ablations show that most single-environment gains come from the expert filtering, while routing contributes by protecting clean speech and choosing when to hold back. We also document a flawed earlier evaluation (a leaky split that reported 100\% manager accuracy) and four chunk-boundary bugs that made an earlier version worse than RNNoise on changing noise.
 \end{abstract}
 
 \keywords{Speech enhancement, mixture of experts, RNNoise, audio classification, zero-phase filtering}
@@ -62,7 +62,7 @@ Mixture-of-Experts models~\cite{jacobs1991adaptive, shazeer2017outrageously} rou
 % =========================================================================
 \textbf{Hybrid DSP/neural enhancement.} RNNoise~\cite{valin2018rnnoise} runs in real time on one CPU core using about 40\,MFLOP/s. DeepFilterNet~\cite{schroter2022deepfilternet} adds deep filtering for fine harmonic structure at higher cost; Demucs~\cite{defossez2020real} operates on waveforms. We keep RNNoise unchanged and add specialization around it.
 \textbf{Mixture of Experts.} Jacobs et al.~\cite{jacobs1991adaptive} introduced gated local experts; Shazeer et al.~\cite{shazeer2017outrageously} scaled sparse gating. Our manager is a hard (top-1) gate trained separately from the experts.
-\textbf{Audio classification.} CNNs on log-mel/MFCC images are standard for audio event recognition~\cite{hershey2017cnn}.
+\textbf{Audio classification.} CNNs on log-mel/MFCC images are standard for audio event recognition~\cite{hershey2017cnn}; classical learners on summary statistics of MFCCs (logistic regression, SVMs~\cite{cortes1995support}, random forests~\cite{breiman2001random}, gradient boosting~\cite{friedman2001greedy}) remain strong, cheap baselines, and we compare against them.
 \textbf{Zero-phase filtering.} Forward--backward filtering cancels phase distortion; Gustafsson~\cite{gustafsson1996determining} analyses its initial-state (edge) effects, which become important when filtering short chunks (Section~\ref{sec:pipeline}).
 \textbf{Metrics.} We use SI-SDR~\cite{leroux2019sdr}, wideband PESQ~\cite{rix2001pesq, itu2005pesqwb} and STOI~\cite{taal2011algorithm}.
 
@@ -123,6 +123,8 @@ Expert tuning (val) & 0--80\% & 3000--6000\,s \\
 
 \subsection{Manager}
 The manager is a 3-block CNN (16/32/64 filters, $3\times3$ convolutions with batch norm, global average pooling, a 128-unit hidden layer, dropout 0.4, 5 outputs; 32,485 parameters) on a $40\times94$ MFCC image of each 1\,s chunk (hop 512). Each training chunk takes a fresh random 1\,s excerpt of speech and noise, an SNR drawn uniformly from $[-5, 20]$\,dB and a speech level drawn from $[-35,-15]$\,dBFS. Randomizing SNR and level removes the shortcut in our earlier data, where every class had one fixed SNR. We train on 15,000 chunks (2,500 validation) for 30 epochs with Adam ($10^{-3}$, weight decay $10^{-4}$), keep the epoch with the best validation loss, and fit the MFCC normalization on training chunks only. Inference takes 0.36\,ms for the CNN plus 1.4\,ms for the MFCCs per 1\,s chunk on one CPU core.
+
+\textbf{Alternative classifiers.} To test whether the CNN is needed, we trained five other learners with scikit-learn~\cite{pedregosa2011scikit} on exactly the same training chunks: multinomial logistic regression, an RBF-kernel SVM~\cite{cortes1995support} (Platt probabilities), a random forest~\cite{breiman2001random} (300 trees), histogram gradient boosting~\cite{friedman2001greedy} and a two-layer MLP (128, 64), plus a soft-voting ensemble of the last three. These do not see the time axis. Their input is a 160-dimensional engineered feature vector: the mean and standard deviation over the 94 frames of each of the 40 MFCCs and of their first difference. Hyperparameters ($C$, depth, learning rate, $L_2$ penalty) were chosen on the validation chunks.
 
 \textbf{Confidence fallback.} A specialist can hurt audio it was not designed for; the clean-speech route, for example, does no denoising at all. If the top softmax probability is below $\tau$, the chunk is routed to plain RNNoise. We chose $\tau=0.90$, the largest threshold that sends at most 1\% of in-distribution validation chunks to the fallback (Figure~\ref{fig:manager}b).
 
@@ -196,6 +198,7 @@ The offline pipeline looks ahead: zero-phase filtering needs the whole run, and 
 The test set contains 44 items of 30\,s each: every noise class at $-5,0,5,10,15$\,dB (2 repetitions each), 2 clean-speech items, and 2 \emph{switching} items in which the noise type changes every 5\,s (including clean stretches) at 5\,dB. We report SI-SDR at 48\,kHz~\cite{leroux2019sdr}, PESQ-WB after resampling to 16\,kHz~\cite{itu2005pesqwb}, and STOI~\cite{taal2011algorithm}. Outputs are checked for time alignment; all compared systems have zero lag after compensation. We compare:
 \textbf{RNNoise} (baseline, \texttt{pyrnnoise});
 \textbf{Week-4 MoE} (our earlier pipeline: independent 1\,s chunks, one RNNoise per expert, desk-EMF comb for keyboard, pause gate, leaky manager);
+\textbf{Spectral gating} (a classical, non-neural denoiser~\cite{sainburg2020finding}, used on its own; tuned on validation, see Section~\ref{sec:specgate});
 \textbf{RNNoise + dry mix} (the same dry mix as the MoE, no routing or filters; a fairer baseline);
 \textbf{No-routing ablation} (the EMF expert, including dry mix, applied to all audio);
 \textbf{MoE (streaming)} (Section~\ref{sec:stream});
@@ -262,6 +265,44 @@ The retrained manager is 99.7\% accurate on its validation chunks and 100\% accu
   \label{fig:manager}
 \end{figure*}
 
+\subsection{Comparison of manager classifiers}
+\label{sec:classifiers}
+Table~\ref{tab:classifiers} and Figure~\ref{fig:classifiers} compare the six classifiers. Inside the training SNR range every model is at least 98.7\% accurate, and an 805-parameter logistic regression comes within 0.12 percentage points of the CNN on validation. Our five classes are therefore easy to separate once the data split is leak-free; the earlier 100\% was not evidence that a CNN was needed. All models fail in the same way above 20\,dB SNR, where the noise becomes nearly inaudible and errors go to clean speech.
+
+The models differ in how well they \emph{know when they do not know}. At each model's own threshold (the largest that sends at most 1\% of validation chunks to the fallback), the CNN flags 39\% of unseen babble chunks, against 4--16\% for the others, and 95\% of pink noise. Only the random forest flags more pink noise (98\%), and it catches almost no babble. Because the fallback is what protects audio the experts were not designed for, this is the property that matters most for routing.
+
+End to end, the logistic regression was selected as the alternative manager by a rule fixed in advance (best validation accuracy, ties within 0.2 points go to the fastest model). With it, the MoE scores the same as with the CNN on every known noise class, to the second decimal; clean-speech PESQ is 4.636 vs.\ 4.644, from one chunk routed differently. On unseen pink noise it is equal (1.995 vs.\ 1.982 PESQ). We keep the CNN for its better out-of-distribution detection. It is still small: 0.39\,ms per second of audio on one core, versus 0.11\,ms for the logistic regression.
+
+\begin{table*}[t]
+\caption{Manager classifiers on identical leak-free data. Stress accuracy: held-out chunks over the four noise classes. Flagged: share of unseen-noise validation chunks sent to the RNNoise fallback at each model's own 1\% threshold. Latency: one 1\,s chunk on one CPU thread, excluding the shared 1.4\,ms MFCC step.}
+\label{tab:classifiers}
+\small
+\begin{tabular}{lccccccrr}
+\toprule
+Model & Val acc. & Test acc. & Stress $-10$..20\,dB & Stress 25..40\,dB & Pink flagged & Babble flagged & Size & ms/chunk \\
+\midrule
+\textbf{CNN (deployed)} & \textbf{99.68} & 100 & \textbf{99.8} & 42.9 & 95 & \textbf{39} & 32,485 params & 0.39 \\
+Logistic regression & 99.56 & 100 & 99.6 & 41.1 & 81 & 16 & \textbf{805 params} & \textbf{0.11} \\
+RBF SVM & 99.60 & 100 & 99.5 & \textbf{47.4} & 61 & 14 & 355,880 (SVs) & 0.25 \\
+Random forest & 99.16 & 99.92 & 98.7 & 31.8 & \textbf{98} & 4 & 287,982 nodes & 25.5 \\
+Gradient boosting & 99.36 & 99.92 & 99.1 & 33.6 & 84 & 12 & 46,435 nodes & 2.3 \\
+MLP (128, 64) & 99.44 & 100 & 99.6 & 44.6 & 69 & 15 & 29,189 params & 0.12 \\
+Ensemble (RF+GB+MLP) & 99.44 & 100 & 99.6 & 37.1 & 90 & 16 & mixed & 10.3 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{fig_classifiers}
+  \caption{(a) Held-out accuracy of the six manager classifiers vs.\ SNR. All are near-perfect inside the training range and fail together above it. (b) Share of noise types never seen in training that each classifier sends to the RNNoise fallback. The CNN is the only model that catches a substantial share of babble.}
+  \label{fig:classifiers}
+\end{figure*}
+
+\subsection{Classical denoising baseline}
+\label{sec:specgate}
+As a second, non-neural denoising algorithm we ran spectral gating~\cite{sainburg2020finding} on its own. At its library defaults it removes so much that it scores below the noisy input (EMF: 3.05\,dB SI-SDR vs.\ 5.01). We therefore tuned it on the validation split (stationary vs.\ non-stationary noise estimate, reduction strength 0.25--1.0, highest PESQ); the stationary estimate with 75\% reduction won. On the test set it improves PESQ over the input in every class (EMF 1.52$\to$1.81, plane 1.67$\to$1.91), but stays 0.3--0.6 PESQ and 3--5\,dB SI-SDR behind RNNoise, and further behind the MoE (EMF 5.57\,dB / 1.81 vs.\ 12.60\,dB / 2.66). Its only win is unseen babble, where it changes the signal least (PESQ 1.35 vs.\ 1.22--1.25 for the RNNoise-based systems). We also planned DeepFilterNet~\cite{schroter2022deepfilternet} as a stronger neural baseline, but no prebuilt package existed for our platform and building it requires a Rust toolchain, so it is left for future work.
+
 \subsection{Unseen noise and real recordings}
 We mixed the test speech with two noise types the manager never saw: pink noise and 5-talker babble. Without the fallback, pink noise is routed to the keyboard and fan experts and loses 0.21 PESQ against RNNoise. With the fallback, 95\% of these chunks go to RNNoise and the loss shrinks to 0.03 (SI-SDR is $+0.3$\,dB better than RNNoise, from the dry mix) (Figure~\ref{fig:ood}). Babble defeats every method: RNNoise's output (SI-SDR $-0.66$\,dB) is worse than its input (4.97\,dB), because babble is itself speech. On known noise the fallback changes no test score.
 
@@ -292,7 +333,7 @@ The command-line pipeline processes a 5-minute file in 18\,s on an Apple M3 Pro 
 % =========================================================================
 \section{Conclusion and Future Work}
 % =========================================================================
-A small manager plus simple, well-chosen DSP experts around one shared RNNoise beats generalist RNNoise where specialization has a clear physical basis (SMPS buzz: $+3.5$\,dB SI-SDR, $+0.52$ PESQ, robust to a shifted buzz frequency), is slightly better elsewhere, leaves clean speech untouched, and runs causally with about 41\,ms latency. Careful evaluation changed the story more than model changes did: a leak-free split, ablations and per-SNR reporting turned a suspicious 100\% claim into a defensible result and exposed boundary bugs that had made the system worse than its baseline on changing noise. Future work: recordings from more sessions, devices and speakers (e.g.\ LibriSpeech~\cite{panayotov2015librispeech}, UrbanSound8K~\cite{salamon2014dataset}); transient-specific experts (door slams, dog barks); a faster-reacting streaming manager (shorter window with a confidence threshold); and listening tests with real users.
+A small manager plus simple, well-chosen DSP experts around one shared RNNoise beats generalist RNNoise where specialization has a clear physical basis (SMPS buzz: $+3.5$\,dB SI-SDR, $+0.52$ PESQ, robust to a shifted buzz frequency), is slightly better elsewhere, leaves clean speech untouched, and runs causally with about 41\,ms latency. The comparison of six classifiers and a classical denoiser shows where the value lies: once the split is leak-free, the routing decision itself is easy (a linear model suffices), the gains come from well-chosen DSP around a neural denoiser, and the CNN earns its place by recognizing noise it has not seen. Careful evaluation changed the story more than model changes did: a leak-free split, ablations and per-SNR reporting turned a suspicious 100\% claim into a defensible result and exposed boundary bugs that had made the system worse than its baseline on changing noise. Future work: recordings from more sessions, devices and speakers (e.g.\ LibriSpeech~\cite{panayotov2015librispeech}, UrbanSound8K~\cite{salamon2014dataset}); transient-specific experts (door slams, dog barks); a faster-reacting streaming manager (shorter window with a confidence threshold); a comparison against DeepFilterNet; and listening tests with real users.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

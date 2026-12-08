@@ -32,7 +32,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 # raw audio (WAVs, gitignored) lives under the repo root, one level above development/
 DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
-for p in (_ROOT, _HERE):
+for p in (_ROOT, _HERE, os.path.join(_ROOT, "training")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -141,7 +141,55 @@ def m_blind_emf(x, item, ctx):
     return _moe(x, np.full(int(np.ceil(len(x) / CHUNK)), 2))
 
 
+def _specgate(x, stationary, prop_decrease=1.0):
+    """Classical baseline: spectral gating (noisereduce, Sainburg et al.), used
+    on its own. Zero-phase STFT processing, so no lag."""
+    import noisereduce as nr
+    return nr.reduce_noise(y=x, sr=48000, stationary=stationary,
+                           prop_decrease=prop_decrease).astype(np.float32)
+
+
+def m_specgate(x, item, ctx):
+    """Spectral gating with the setting chosen on validation
+    (eval/sweep_specgate.py -> results/benchmark/specgate_sweep/selection.json)."""
+    sel = json.load(open(os.path.join(_ROOT, "results", "benchmark", "specgate_sweep", "selection.json")))
+    return _specgate(x, sel["stationary"], sel["prop_decrease"])
+
+
+def m_specgate_default(x, item, ctx):
+    return _specgate(x, stationary=False)
+
+
+def m_moe_alt_fb(x, item, ctx):
+    """MoE routed by the selected alternative classifier
+    (training/manager_alt.joblib, from training/compare_classifiers.py) with its
+    own confidence-fallback threshold."""
+    from cleaning.cleaner import route
+    p, thr = alt_manager_probs(x)
+    return _moe(x, route(p, min_conf=thr))
+
+
+_alt_cache = {}
+
+
+def alt_manager_probs(noisy):
+    import joblib
+    from compare_classifiers import summary_features
+    from train_manager_split import mfcc
+    if "m" not in _alt_cache:
+        _alt_cache["m"] = joblib.load(os.path.join(_ROOT, "training", "manager_alt.joblib"))
+    d = _alt_cache["m"]
+    n = int(np.ceil(len(noisy) / CHUNK))
+    chunks = [np.pad(noisy[i * CHUNK:(i + 1) * CHUNK], (0, max(0, CHUNK - len(noisy[i * CHUNK:(i + 1) * CHUNK]))))
+              for i in range(n)]
+    F = summary_features(np.stack([mfcc(c.astype(np.float32)) for c in chunks]))
+    return d["model"].predict_proba(F), d["threshold"]
+
+
 METHODS = {
+    "specgate": m_specgate,
+    "specgate_default": m_specgate_default,
+    "moe_alt_fb": m_moe_alt_fb,
     "blind_emf": m_blind_emf,
     "noisy": m_noisy,
     "rnnoise": m_rnnoise,

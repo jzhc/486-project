@@ -1,0 +1,11 @@
+{
+  "methods": [
+    "moe_alt_fb",
+    "specgate"
+  ],
+  "split": "test",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": null,
+  "ood": true
+}

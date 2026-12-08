@@ -210,6 +210,54 @@ def fig_emf_spectrogram(data_root):
     _save(fig, "fig_emf_spectrogram")
 
 
+CLF_STYLE = {  # model -> (label, colour, marker); fixed categorical order, markers = secondary encoding
+    "logreg": ("Logistic regression (805 params)", "#257de0", "o"),
+    "cnn": ("CNN, deployed (32k params)", "#f47230", "s"),
+    "svm_rbf": ("RBF SVM", "#00b894", "^"),
+    "rf": ("Random forest", "#f2a600", "D"),
+    "hgb": ("Gradient boosting", "#ee7fac", "v"),
+    "mlp": ("MLP (29k params)", "#008a17", "P"),
+}
+
+
+def fig_classifiers():
+    """(a) manager accuracy vs SNR per classifier (held-out stress test);
+    (b) share of unseen-noise chunks each classifier sends to the fallback at its
+    own threshold (<= 1 % in-distribution fallback on validation)."""
+    d = os.path.join(RES, "classifier_compare")
+    curve = pd.read_csv(os.path.join(d, "snr_curve.csv"))
+    summ = pd.read_csv(os.path.join(d, "summary.csv")).set_index("model")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.7), gridspec_kw={"width_ratios": [1.15, 1]})
+    for m, (lab, c, mk) in CLF_STYLE.items():
+        cm = curve[curve.model == m]
+        a.plot(cm.snr_db, cm.acc, color=c, marker=mk, label=lab, lw=1.6, ms=4,
+               zorder=3 if m == "cnn" else 2)
+    a.axvspan(-5, 20, color=GRID, alpha=0.5, lw=0)
+    a.text(7.5, 0.08, "training SNR range", ha="center", fontsize=7, color=MUTED)
+    a.set_xlabel("Input SNR (dB)")
+    a.set_ylabel("Chunk accuracy (held-out)")
+    a.set_title("(a) Accuracy vs SNR, 4 noise classes")
+    a.set_ylim(0, 1.03)
+    models = list(CLF_STYLE)
+    x = np.arange(len(models))
+    for off, col, lab, fc, hatch in [(-0.19, "pink_caught", "Unseen pink noise", "#59636e", ""),
+                                     (0.19, "babble_caught", "Unseen babble", "#c4c9cf", "///")]:
+        v = summ.loc[models, col].values
+        bars = b.bar(x + off, v, 0.36, color=fc, hatch=hatch, edgecolor="white", lw=0.5, label=lab)
+        for r, val in zip(bars, v):
+            b.text(r.get_x() + r.get_width() / 2, val + 0.015, f"{val:.0%}", ha="center", fontsize=6)
+    b.set_xticks(x, ["LogReg", "CNN", "SVM", "RF", "GBoost", "MLP"])
+    b.set_ylabel("Share sent to RNNoise fallback")
+    b.set_title("(b) Flags noise it never saw")
+    b.set_ylim(0, 1.12)
+    b.grid(axis="x", visible=False)
+    b.legend(frameon=False, loc="upper center", ncol=2, fontsize=7, bbox_to_anchor=(0.5, -0.14))
+    h, l = a.get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.13), fontsize=7)
+    fig.tight_layout()
+    _save(fig, "fig_classifiers")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=DATA_ROOT)
@@ -218,4 +266,5 @@ if __name__ == "__main__":
     fig_ablation()
     fig_manager()
     fig_ood()
+    fig_classifiers()
     fig_emf_spectrogram(a.data_root)
