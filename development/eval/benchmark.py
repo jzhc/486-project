@@ -51,7 +51,7 @@ def _manager():
         import torch
         from cleaning.cleaner import _load_manager, MODEL_PATH, STATS_PATH
         dev = torch.device("cpu")
-        model, mean, std, _ = _load_manager(MODEL_PATH, STATS_PATH, dev)
+        model, mean, std, _ = _load_manager(MODEL_PATH, STATS_PATH, dev)   # MOE_MANAGER selects v1/v2
         _manager_cache["m"] = (model, mean, std, dev)
     return _manager_cache["m"]
 
@@ -250,6 +250,7 @@ def run(methods, split="val", seed=0, data_root=None, tag=None, workers=None,
         df.to_csv(os.path.join(out, "scores.csv"), index=False)
         with open(os.path.join(out, "config.json"), "w") as f:
             json.dump({"methods": methods, "split": split, "seed": seed,
+                       "manager": os.environ.get("MOE_MANAGER", "v1"),
                        "set_kw": set_kw, "extra_module": extra_module, "ood": ood}, f, indent=2)
         print(f"saved {out}")
     return df

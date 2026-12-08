@@ -116,11 +116,14 @@ Run from the repo root, in this order. Each step writes CSV/JSON (+ config) unde
 | 7c. Second-algorithm benchmarks | `python development/eval/sweep_specgate.py`, then `python development/eval/benchmark.py --split test --tag test_alg2 --methods moe_alt_fb specgate specgate_default` (and `--ood --tag test_ood_alg2 --methods moe_alt_fb specgate`) | `development/results/benchmark/{specgate_sweep,test_alg2,test_ood_alg2}/` |
 | 7d. Learned experts (specialists vs generalists) | `python development/learned/train_bandgain.py --prepare`, then `--model X` for X in `gen_small gen_large spec_1 spec_2 spec_3 spec_4` (independent; can run in parallel), then `python development/learned/run_benchmark.py --split test --tag test_learned` | `development/learned/checkpoints/`, `development/results/learned/`, `development/results/benchmark/test_learned/` |
 | 7e. Multi-source data + cross-source test | `python development/tools/data_prep/fetch_external.py` (downloads VCTK subset, ESC-50, DEMAND into `external/`, ~4.7 GB), `python development/learned/train_bandgain.py --prepare --data v2`, then `--data v2 --model X` for the six models, then `python development/learned/run_benchmark.py --set xsource --split test --tag test_xsource --methods ...` (see `config.json` in that folder) | `development/learned/checkpoints_v2/`, `development/results/learned/v2/`, `development/results/benchmark/{test_xsource,test_learned_v2}/` |
+| 7f. Manager on v2 data | `python development/training/train_manager_split.py --data v2`, `MOE_MANAGER=v2 python development/eval/tune_fallback.py`, then the benchmarks with `MOE_MANAGER=v2` (tags `test_xsource_mgr2`, `test_mgr2`, `test_ood_mgr2`) | `development/training/manager_model_v2.pth`, `development/results/manager_split_v2/` |
 | 8. Figures | `python development/eval/make_figures.py` | `deliverables/report/figures/` |
 | 9. Demo clips | `python development/eval/make_demo_clips.py` | `deliverables/demo/*.wav` |
 
 Seeds are fixed (data seed 0, training seed 42), so reruns reproduce the saved numbers.
 Steps 4–6 do not depend on step 1 if you keep the committed checkpoint.
+
+Set `MOE_MANAGER=v2` to use the manager trained on multi-source data (CLI and benchmark; default v1).
 
 Benchmark methods: `noisy` (input), `rnnoise` (baseline), `rnnoise_dry` (RNNoise + the same dry mix; fairer
 baseline), `blind_emf` (EMF expert applied to everything, no manager; ablation), `legacy_oracle` (Week-4

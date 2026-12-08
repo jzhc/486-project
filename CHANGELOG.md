@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-07 (e) — Manager retrained on multi-source data
+AI-assisted (Claude Code).
+
+- `training/train_manager_split.py --data v2`: same CNN and schedule, chunks from `learned/data_v2.py` (VCTK + audiobook speech, real + other-source noise, reverb/EQ/speed augmentation, also on clean-class chunks). Writes `training/manager_model_v2.pth`, `mfcc_stats_v2.npz`, `results/manager_split_v2/` (incl. cross-source confusion). The v1 checkpoint is unchanged and still the default.
+- `cleaning/cleaner.py`: `MOE_MANAGER=v2` selects the v2 checkpoint and its own fallback threshold. Benchmark, CLI and tuning use the same setting.
+- **Fallback threshold re-selected** (`eval/tune_fallback.py`, validation only, same ≤ 1 % rule, grid extended down to 0.3): 0.45 for v2. With v1's 0.90 the v2 manager sent 13 % of in-distribution chunks to RNNoise and lowered clean-speech SI-SDR on the standard test; that run was discarded.
+- **Results:**
+  - Manager cross-source accuracy 71 % → 90.6 % (clean speech of new speakers 25 % → 92 %; keyboard 83 % → 76 %). Validation accuracy is now 94.6 % on varied audio instead of ~100 % on the same recordings.
+  - DSP MoE on cross-source audio: EMF 8.51 → 11.24 dB, cabin 12.36 → 13.12, keyboard 11.83 → 12.50, clean PESQ 3.13 → 4.24. It now beats RNNoise in every cross-source class.
+  - Standard test is identical to v1.
+  - Cost: the fallback catches less babble (validation 7 % vs 80 %); babble SI-SDR 1.14 → 0.67 dB (RNNoise −0.66).
+- Figure `fig_data_diversity` now shows both managers.
+
 ## 2026-12-07 (d) — Multi-source data (VCTK, ESC-50, DEMAND, synthetic) and a cross-source test
 AI-assisted (Claude Code). Motivation: every model so far saw one speaker and one ~5 min recording per noise, and was tested on later parts of the same recordings.
 

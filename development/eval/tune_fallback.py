@@ -13,7 +13,8 @@ in-distribution validation chunks is <= 1 %. Then report how much
 out-of-distribution audio it catches.
 
 Usage: python eval/tune_fallback.py --data-root /path/to/486-project
-Writes results/manager_split/fallback_sweep.csv.
+Writes results/manager_split/fallback_sweep.csv. With MOE_MANAGER=v2 it tunes
+the v2 manager on its own validation chunks (results/manager_split_v2/).
 """
 
 import argparse
@@ -29,7 +30,7 @@ for p in (_ROOT, _HERE):
         sys.path.insert(0, p)
 from paths import DATA_ROOT  # noqa: E402
 
-THRESHOLDS = [0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999]
+THRESHOLDS = [0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999]
 
 
 def main():
@@ -40,7 +41,8 @@ def main():
     ap.add_argument("--data-root", default=DATA_ROOT)
     a = ap.parse_args()
 
-    pred, y, conf, _ = np.load(os.path.join(_ROOT, "results", "manager_split", "val_conf.npy"))
+    res = os.path.join(_ROOT, "results", "manager_split" + ("_v2" if os.environ.get("MOE_MANAGER") == "v2" else ""))
+    pred, y, conf, _ = np.load(os.path.join(res, "val_conf.npy"))
     ood = build_ood_set(a.data_root, split="val", seed=11)
     probs = np.concatenate([manager_probs(it.noisy) for it in ood])
     kind = np.concatenate([[it.name.split("_snr")[0]] * len(it.labels) for it in ood])
@@ -58,7 +60,7 @@ def main():
             r[f"{k}_to_clean_rate"] = float(((oconf[m] >= t) & (opred[m] == 0)).mean())
         rows.append(r)
     df = pd.DataFrame(rows)
-    df.to_csv(os.path.join(_ROOT, "results", "manager_split", "fallback_sweep.csv"), index=False)
+    df.to_csv(os.path.join(res, "fallback_sweep.csv"), index=False)
     pd.set_option("display.width", 200)
     print(df.round(3).to_string(index=False))
     print("\nOOD argmax routing (no fallback):")

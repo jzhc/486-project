@@ -197,7 +197,7 @@ the audio exists only in the main checkout, not in git or worktrees.
 
 ## Known issues (2026-12-06)
 
-- **Manager does not transfer to new sources** (2026-12-07 (d)): 71 % chunk accuracy on the cross-source test (unseen VCTK speakers, DEMAND car, ESC-50 typing, synthetic EMF/fan); clean speech of new speakers only 25 %. It was trained on one speaker / one recording per class. Retraining it on the v2 data is the obvious next step.
+- **Manager and new sources** (2026-12-07 (d)/(e)): v1 manager 71 % chunk accuracy on the cross-source test (clean speech of new speakers 25 %). v2 manager (`--data v2`, `training/manager_model_v2.pth`, `MOE_MANAGER=v2`, fallback 0.45) reaches 90.6 % and is identical on the standard test, but its fallback catches little babble. v1 is still the default; switching the default is the user's call.
 
 - Manager: retrained leak-free 2026-12-06 (`training/train_manager_split.py`,
   time-region split). Still one recording session per noise class, so it is

@@ -23,8 +23,18 @@ class had one fixed SNR and one speech level):
 Architecture, MFCC settings (40 x 94, hop 512) and the scalar z-score are
 unchanged, so cleaning/cleaner.py loads the new checkpoint as-is.
 
+v2 (--data v2, 2026-12-07): same model, chunk counts and schedule, but chunks
+come from learned/data_v2.py: speech 50 % audiobook / 50 % VCTK (22 train
+speakers), each noise class 50 % original recording / 50 % other source
+(DEMAND bus, ESC-50 typing, synthetic buzz / fan), plus reverb / mic-EQ /
+noise-speed augmentation; clean-class chunks get the same reverb and EQ.
+Writes training/manager_model_v2.pth + mfcc_stats_v2.npz and
+results/manager_split_v2/ (the v1 checkpoint is left untouched), and also
+scores the cross-source test set (unseen speakers and noise sources).
+Select it at inference/benchmark time with MOE_MANAGER=v2.
+
 Usage:
-    python training/train_manager_split.py --data-root /path/to/486-project
+    python training/train_manager_split.py --data-root /path/to/486-project [--data v2]
 Outputs:
     training/manager_model.pth, training/mfcc_stats.npz  (new manager)
     results/manager_split/{config.json, history.csv, test_confusion.csv,
@@ -81,9 +91,29 @@ def mfcc(chunk):
     return mfcc_features(chunk)
 
 
+def _make_chunk_v2(root, split, cls, rng):
+    from learned.data_v2 import augment, other_noise, real_noise, speech
+    s = speech(root, split, 1.0, rng)
+    src = real_noise if rng.random() < 0.5 else other_noise
+    nfn = (lambda d: np.zeros(int(d * SR) + 1, np.float32)) if cls == 0 else \
+        (lambda d: src(root, cls, split, d, rng))
+    s, n = augment(s, nfn, 1.0, rng)
+    s = s * (10 ** (rng.uniform(*LEVEL_DBFS) / 20) / _rms(s))
+    snr = float("nan")
+    if cls == 0:
+        x = s
+    else:
+        snr = rng.uniform(*SNR_RANGE)
+        x = s + n * (_rms(s) / (_rms(n) * 10 ** (snr / 20)))
+    x = x / max(1.0, float(np.max(np.abs(x))) / 0.99)
+    return mfcc(x.astype(np.float32)), cls, snr
+
+
 def _make_chunk(args):
-    root, split, cls, seed = args
+    root, split, cls, seed, data = args
     rng = np.random.default_rng(seed)
+    if data == "v2":
+        return _make_chunk_v2(root, split, cls, rng)
     regions = SPEECH_REGIONS[split]
     lens = np.array([b - a - 1 for a, b in regions])
     a, b = regions[rng.choice(len(regions), p=lens / lens.sum())]
@@ -103,8 +133,8 @@ def _make_chunk(args):
     return mfcc(x.astype(np.float32)), cls, snr
 
 
-def build(root, split, per_class, seed, workers):
-    jobs = [(root, split, c, seed * 1_000_003 + c * 100_003 + i)
+def build(root, split, per_class, seed, workers, data="v1"):
+    jobs = [(root, split, c, seed * 1_000_003 + c * 100_003 + i, data)
             for c in range(5) for i in range(per_class)]
     with ProcessPoolExecutor(workers) as ex:
         out = list(ex.map(_make_chunk, jobs, chunksize=64))
@@ -140,11 +170,13 @@ def main():
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--workers", type=int, default=min(10, os.cpu_count() or 1))
+    ap.add_argument("--data", default="v1", choices=["v1", "v2"])
     a = ap.parse_args()
+    sfx = "_v2" if a.data == "v2" else ""
 
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
-    out_dir = os.path.join(_ROOT, "results", "manager_split")
+    out_dir = os.path.join(_ROOT, "results", "manager_split" + sfx)
     os.makedirs(out_dir, exist_ok=True)
     cfg = {**vars(a), "noise_region": NOISE_REGION, "speech_regions": SPEECH_REGIONS,
            "snr_range": SNR_RANGE, "level_dbfs": LEVEL_DBFS, "classes": CLASSES}
@@ -152,8 +184,8 @@ def main():
     json.dump(cfg, open(os.path.join(out_dir, "config.json"), "w"), indent=2)
 
     print("Generating train/val chunks...", flush=True)
-    Xtr, ytr, _ = build(a.data_root, "train", a.per_class_train, a.seed, a.workers)
-    Xva, yva, snr_va = build(a.data_root, "val", a.per_class_val, a.seed + 1, a.workers)
+    Xtr, ytr, _ = build(a.data_root, "train", a.per_class_train, a.seed, a.workers, a.data)
+    Xva, yva, snr_va = build(a.data_root, "val", a.per_class_val, a.seed + 1, a.workers, a.data)
     mean, std = float(Xtr.mean()), float(Xtr.std()) + 1e-9      # fit on TRAIN only
     norm = lambda X: torch.tensor((X - mean) / std, dtype=torch.float32)[:, None]
 
@@ -189,8 +221,8 @@ def main():
     model.load_state_dict(best_state)
     model.eval()
 
-    torch.save(best_state, os.path.join(_ROOT, "training", "manager_model.pth"))
-    np.savez(os.path.join(_ROOT, "training", "mfcc_stats.npz"), mean=mean, std=std)
+    torch.save(best_state, os.path.join(_ROOT, "training", f"manager_model{sfx}.pth"))
+    np.savez(os.path.join(_ROOT, "training", f"mfcc_stats{sfx}.npz"), mean=mean, std=std)
 
     # validation accuracy by SNR (noise classes only)
     with torch.no_grad():
@@ -222,6 +254,19 @@ def main():
     summary = {"val_acc": float((pv == yva).mean()), "test_acc": float((pte == yte).mean()),
                "test_acc_per_class": {CLASSES[c]: float((pte[yte == c] == c).mean()) for c in range(5)},
                "n_test_chunks": int(len(yte)), "mfcc_mean": mean, "mfcc_std": std}
+    if a.data == "v2":   # cross-source test: unseen speakers and noise sources
+        from learned.data_v2 import build_xsource_set
+        with ProcessPoolExecutor(a.workers) as ex:
+            rows = [r for rr in ex.map(_test_chunks, build_xsource_set(a.data_root)) for r in rr]
+        Xx, yx = np.stack([r[0] for r in rows]), np.array([r[1] for r in rows])
+        with torch.no_grad():
+            px = model(norm(Xx)).argmax(1).numpy()
+        cmx = np.zeros((5, 5), int)
+        np.add.at(cmx, (yx, px), 1)
+        np.savetxt(os.path.join(out_dir, "xsource_confusion.csv"), cmx, fmt="%d", delimiter=",",
+                   header="rows=true, cols=pred: " + ",".join(CLASSES))
+        summary["xsource_acc"] = float((px == yx).mean())
+        summary["xsource_acc_per_class"] = {CLASSES[c]: float((px[yx == c] == c).mean()) for c in range(5)}
     json.dump(summary, open(os.path.join(out_dir, "summary.json"), "w"), indent=2)
     pd.set_option("display.width", 200)
     print(json.dumps(summary, indent=2))

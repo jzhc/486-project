@@ -293,6 +293,42 @@ Take-away: data variety mattered far more than model choice (specialist vs
 generalist, 29k vs 107k), and the manager — not the experts — is the bottleneck
 under domain shift.
 
+### Manager retrained on v2 data — `../manager_split_v2/`, `test_xsource_mgr2/`, `test_mgr2/`, `test_ood_mgr2/`
+Same CNN, chunk counts and schedule (`train_manager_split.py --data v2`); saved
+as `training/manager_model_v2.pth` (v1 untouched); select with `MOE_MANAGER=v2`.
+
+| Manager | Val acc | Std test acc | Cross-source acc (clean / plane / EMF\* / keyb / fan\*) |
+|---|---|---|---|
+| v1 | 99.7 % (same recordings) | 100 % | 71 % (25 / 65 / 59 / 83 / 86 %) |
+| v2 | 94.6 % (varied val) | 99.8 % | **90.6 %** (92 / 86 / 100 / 76 / 100 %) |
+
+Fallback threshold: the same rule as v1 (largest threshold with ≤ 1 % fallback
+on in-distribution *validation* chunks) gives **0.45** for v2 (v1: 0.90); v2 is
+trained on harder audio and is less confident everywhere. At 0.90 the v2
+manager sent 13 % of in-distribution chunks to RNNoise and lowered clean-speech
+SI-SDR on the standard test (151.6 → 31.3 dB; PESQ 4.64 → 4.60) — that run was
+replaced. Cost of 0.45: it catches only 7 % of validation babble (v1: 80 % at 0.90 on the
+same sweep), so the unseen-noise safety net is weaker.
+
+DSP MoE (`moe_manager_fb`) by manager, SI-SDR / PESQ:
+
+| Test set | Class | RNNoise | v1 manager | v2 manager |
+|---|---|---|---|---|
+| Cross-source | EMF\* | 7.97 / 1.82 | 8.51 / 1.82 | **11.24 / 2.02** |
+| | Keyboard | 11.74 / 2.17 | 11.83 / 2.13 | **12.50 / 2.13** |
+| | Cabin | 11.42 / 2.72 | 12.36 / 3.07 | **13.12 / 3.17** |
+| | Fan\* | 9.08 / 1.78 | 9.40 / 1.58 | 9.41 / 1.58 |
+| | Clean (PESQ) | 2.59 | 3.13 | **4.24** |
+| Standard | all classes | — | identical to v1 (EMF 12.60, switching 11.01, clean 151.6 dB) | identical |
+| Unseen noise | babble / pink | −0.66 / 10.74 | 1.14 / 11.06 | 0.67 / 11.06 |
+
+With the v2 manager the DSP MoE beats RNNoise in every cross-source class
+(+3.3 EMF, +0.8 keyboard, +1.7 cabin, +0.3 fan dB) without losing anything on
+the original test. The learned v2 MoE with the v2 manager reaches its oracle on
+EMF (11.16) and fan (10.87); cabin stays low (8.50) because of the bus-trained
+cabin specialist. Fan PESQ 1.58 < RNNoise 1.78 is unchanged by the manager (fan
+expert = RNNoise + dry mix; the dry mix keeps more fan noise).
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,
