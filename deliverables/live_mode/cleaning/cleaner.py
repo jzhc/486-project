@@ -79,8 +79,13 @@ CHUNK_SAMPLES  = int(CHUNK_SECONDS * SAMPLE_RATE)  # 48,000 samples = 100 frames
 N_MFCC         = 40
 HOP_LENGTH     = 512
 
-MODEL_PATH = os.path.join(_ROOT, "training", "manager_model.pth")
-STATS_PATH = os.path.join(_ROOT, "training", "mfcc_stats.npz")
+# MOE_MANAGER=v2 selects the manager trained on multi-source data
+# (training/train_manager_split.py --data v2) and its own fallback threshold.
+MANAGER = os.environ.get("MOE_MANAGER", "v1")
+assert MANAGER in ("v1", "v2"), MANAGER
+_SFX = "_v2" if MANAGER == "v2" else ""
+MODEL_PATH = os.path.join(_ROOT, "training", f"manager_model{_SFX}.pth")
+STATS_PATH = os.path.join(_ROOT, "training", f"mfcc_stats{_SFX}.npz")
 CMAP_PATH  = os.path.join(_ROOT, "training", "class_map.txt")
 
 
@@ -146,7 +151,11 @@ def classify_chunks(audio: np.ndarray, device=None) -> np.ndarray:
 # manager should defer to the generalist. Threshold chosen on validation by
 # eval/tune_fallback.py.
 FALLBACK_LABEL = -1
-FALLBACK_CONF = 0.90
+# Rule (eval/tune_fallback.py, validation only): largest threshold that sends
+# <= 1 % of in-distribution validation chunks to the fallback. v1: 0.90. v2 is
+# trained and validated on harder, more varied audio, so it is less confident
+# everywhere and the same rule gives 0.45 (results/manager_split_v2/fallback_sweep.csv).
+FALLBACK_CONF = 0.45 if MANAGER == "v2" else 0.90
 
 
 def dry_share(snr_est_db, beta_max=0.1, lo_db=-3.0, hi_db=3.0):

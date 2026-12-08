@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-07 (g) — Submission layout: one dataset folder, README screenshots plan
+AI-assisted (Claude Code).
+
+- **`dataset/`**: all audio in one place (speech, noise, real-world clips, original mp3s, Week-4 mixes, public downloads), built by `development/tools/data_prep/organize_dataset.py` with hard links. The originals are untouched and still at their old paths; no extra disk space is used. `dataset/README.md` (sources, licences, splits) and `MANIFEST.csv` (size, duration, SHA-256) are tracked; the audio is not.
+- **`development/paths.py`** defines every data file once. `eval/data.py`, `training/train_manager_split.py`, `learned/train_bandgain.py`, `learned/data_v2.py`, `eval/ood_real.py` and `tools/data_prep/fetch_external.py` read from it. Only `legacy/` still uses the old paths.
+- **Check:** the standard test, the cross-source test and a v2 training sequence regenerate bit-identically from the new paths (max |diff| 0.0).
+- `eval/ood_real.py` now writes its output WAVs to `deliverables/demo/real_world/` instead of next to the inputs.
+- README: new data section, screenshot slots (`deliverables/screenshots/`, with a checklist of commands), cross-source results and limitations. Live package regenerated.
+- Report: contribution (4), public data in the Data section, reproducibility paragraph, a draft AI-use paragraph for the author to rewrite.
+
 ## 2026-12-07 (f) — Data-scaling curve + paper section on cross-source results
 AI-assisted (Claude Code). No new downloads.
 

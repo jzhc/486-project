@@ -56,6 +56,7 @@ Mixture-of-Experts models~\cite{jacobs1991adaptive, shazeer2017outrageously} rou
 (1) A dual-timescale MoE (1\,s routing, 10\,ms denoising) whose experts are zero-phase pre-filters around one shared, delay-compensated RNNoise, with a confidence fallback to the generalist.
 (2) A leak-free evaluation: time-region train/validation/test splits, $-5$ to $15$\,dB SNR sweeps, SI-SDR/PESQ/STOI, oracle and no-routing ablations, unseen-noise tests and real-world clips.
 (3) Negative and corrective results: which experts did \emph{not} help (pause gating, spectral gating, harmonic--percussive separation, powerline notches), and how chunk-wise processing of stateful denoisers breaks audio at route switches.
+(4) A cross-source evaluation with unseen speakers and noise sources, which shows that single-recording training does not generalize, and that varied public and synthetic training data, not more data of the same kind, fixes most of it.
 
 % =========================================================================
 \section{Related Work}
@@ -101,7 +102,7 @@ Mixture-of-Experts models~\cite{jacobs1991adaptive, shazeer2017outrageously} rou
 \end{figure*}
 
 \subsection{Data}
-All audio is 48\,kHz mono. Clean speech comes from a 5-hour public-domain audiobook (one narrator). Noise comes from four recordings: plane cabin ambiance (5\,min, from an online video) and self-recorded EMF/SMPS static (7.3\,min), mechanical keyboard typing (5.5\,min) and fan hum (5\,min). Mixtures are created on the fly at a target SNR, $\mathrm{SNR}=20\log_{10}(\sigma_s/\sigma_n)$, from a seed and a configuration, so no mixture files are stored.
+All audio is 48\,kHz mono. Clean speech comes from a 5-hour public-domain audiobook (one narrator). Noise comes from four recordings: plane cabin ambiance (5\,min, from an online video) and self-recorded EMF/SMPS static (7.3\,min), mechanical keyboard typing (5.5\,min) and fan hum (5\,min). Mixtures are created on the fly at a target SNR, $\mathrm{SNR}=20\log_{10}(\sigma_s/\sigma_n)$, from a seed and a configuration, so no mixture files are stored. For the generalization experiments (Section~\ref{sec:xsource}) we add public data: 30 VCTK speakers~\cite{yamagishi2019vctk}, ESC-50 typing clips~\cite{piczak2015esc} and DEMAND vehicle noise~\cite{thiemann2013demand}, split by speaker, clip and environment.
 
 \textbf{Splits by time region.} Every recording is split by time, never by random chunk (Table~\ref{tab:split}). The manager trains on the first 70\% of each noise file and on speech from two audiobook regions. Expert choices are tuned on a separate validation region, and all reported results use the last 20\% of each noise file and an audiobook region with unseen text.
 
@@ -442,9 +443,10 @@ Fan & \textbf{RNNoise} & \textbf{6.99} & \textbf{1.705} & \textbf{.829} \\
 \end{table}
 
 \section{Reproducibility}
-Code, configurations and per-item scores are in the submitted package; \texttt{README.md} lists one command per result. All mixtures are generated from the raw recordings with fixed seeds.
+Code, configurations and per-item scores are in the submitted package; \texttt{README.md} lists one command per result, with screenshots. All audio is in one \texttt{dataset/} folder whose \texttt{MANIFEST.csv} gives sizes and checksums; the public data is fetched by a script with fixed file lists. All mixtures are generated from the recordings with fixed seeds, so no mixture files are stored. The manager trained on varied data is selected with \texttt{MOE\_MANAGER=v2}.
 
 \section{AI-tool use}
-TODO: describe how AI tools were used (see \texttt{CHANGELOG.md}).
+% DRAFT -- review and rewrite in your own words.
+We used Claude Code (Anthropic), an AI coding assistant, during development: to write and refactor evaluation, training and plotting code, to run experiments, to find bugs (e.g.\ the chunk-boundary and delay-compensation errors), and to draft parts of this report. Experimental design choices, the data recordings and the final claims were reviewed by the author. Every AI-assisted change is logged with its date, reason and results in \texttt{CHANGELOG.md}.
 
 \end{document}

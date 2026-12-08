@@ -141,10 +141,11 @@ reduction while keeping speech fidelity the same or better.
 
 ## Repo map
 
-**Layout (2026-12-06):** code lives in `development/`, hand-in material in `deliverables/`.
-Raw audio stays at its old paths under the repo root (`sample data/`, `training/<noise>/`,
-`results/driving/`, ...), which are now gitignored audio-only folders; scripts find
-them via `DATA_ROOT` = `$MOE_DATA_ROOT` or the repo root.
+**Layout (2026-12-07):** code lives in `development/`, hand-in material in `deliverables/`, audio in `dataset/`
+(gitignored audio; `dataset/README.md` + `MANIFEST.csv` tracked). `dataset/` holds hard links to the raw files at their
+old working paths (`sample data/`, `training/<noise>/`, `results/<clip>/`, `misc/`), built by
+`development/tools/data_prep/organize_dataset.py`; downloads in `dataset/external/`. All file locations are defined once in
+`development/paths.py` (relative to `DATA_ROOT` = `$MOE_DATA_ROOT` or the repo root). Only `development/legacy/` still uses old paths.
 
 Filled in 2026-12-06. `*.wav`/`*.mp3` and `rnnoise_env/` are gitignored, so
 the audio exists only in the main checkout, not in git or worktrees.

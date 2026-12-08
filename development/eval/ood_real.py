@@ -2,10 +2,10 @@
 ood_real.py
 -----------
 Real-world out-of-distribution check on recordings with no clean reference
-(results/driving/noisy_input.wav, results/street interview/noisy_input.wav).
+(dataset/real_world/driving.wav, dataset/real_world/street_interview.wav).
 Reports what the manager routes each 1 s chunk to (with and without the
 confidence fallback) and its confidence, and writes RNNoise and MoE outputs
-next to the inputs for listening (new file names; inputs are not touched).
+to deliverables/demo/real_world/ for listening (inputs are not touched).
 
 No objective quality metric is possible without clean speech; these runs
 support listening comparisons and routing-behaviour statements only.
@@ -25,9 +25,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
-from paths import DATA_ROOT  # noqa: E402
+from paths import DATA_ROOT, REAL_WORLD_CLIPS  # noqa: E402
 
-CLIPS = ["results/driving/noisy_input.wav", "results/street interview/noisy_input.wav"]
 NAMES = {-1: "fallback_rnnoise", 0: "clean_speech", 1: "plane_ambiance", 2: "emf_static",
          3: "keyboard_clicks", 4: "fan_hum"}
 
@@ -41,12 +40,11 @@ def main():
     a = ap.parse_args()
 
     rows, summ = [], []
-    for rel in CLIPS:
+    for clip, rel in REAL_WORLD_CLIPS.items():
         path = os.path.join(a.data_root, rel)
         x, sr = sf.read(path, dtype="float32")
         assert sr == 48000, f"{rel}: {sr} Hz"
         x = x.mean(axis=1) if x.ndim > 1 else x
-        clip = os.path.basename(os.path.dirname(rel))
         probs = classify_chunks(x)
         lab_argmax, lab_fb = route(probs, None), route(probs, FALLBACK_CONF)
         for i in range(len(probs)):
@@ -58,9 +56,11 @@ def main():
                          "median_conf": float(np.median(probs.max(1))),
                          **{NAMES[int(v)]: round(c / len(lab), 3) for v, c in zip(vals, cnt)}})
         if not a.no_audio:
-            d = os.path.dirname(path)
-            sf.write(os.path.join(d, "out_rnnoise_v2.wav"), denoise_control(x), sr)
-            sf.write(os.path.join(d, "out_moe_v2.wav"), denoise_moe(x, labels=lab_fb)[0], sr)
+            d = os.path.join(os.path.dirname(_ROOT), "deliverables", "demo", "real_world")
+            os.makedirs(d, exist_ok=True)
+            tag = clip.replace(" ", "_")
+            sf.write(os.path.join(d, f"{tag}_rnnoise.wav"), denoise_control(x), sr)
+            sf.write(os.path.join(d, f"{tag}_moe.wav"), denoise_moe(x, labels=lab_fb)[0], sr)
         print(f"done {clip}", flush=True)
 
     out = os.path.join(_ROOT, "results", "ood_real")

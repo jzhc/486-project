@@ -10,7 +10,7 @@ variety from public datasets, physically-motivated synthetic noise, and
 augmentation, and adds a test set whose speakers and noise sources never
 appear in training.
 
-Sources (external data in $DATA_ROOT/external/, see tools/data_prep/fetch_external.py)
+Sources (external data in $DATA_ROOT/dataset/external/, see tools/data_prep/fetch_external.py)
   speech  train: audiobook train regions + VCTK speakers 0-21
           val:   audiobook val region     + VCTK speakers 22-23
           test:  VCTK speakers 24-29 (never in training)
@@ -51,7 +51,7 @@ import soundfile as sf
 from scipy.signal import fftconvolve, lfilter, resample_poly
 
 SR = 48000
-EXT = "external"
+from paths import EXTERNAL_DIR as EXT, NOISE_FILES as REAL_NOISE, SPEECH_FILE as AUDIOBOOK  # noqa: E402
 
 
 def _frac():
@@ -63,9 +63,6 @@ def _keep(seq, split):
     if split != "train" or f >= 1:
         return seq
     return seq[: max(1, int(np.ceil(len(seq) * f)))]
-AUDIOBOOK = "sample data/audiobook_48k.wav"
-REAL_NOISE = {1: "sample data/plane_ambiance_48k.wav", 2: "training/emf_static/emf_raw_48k.wav",
-              3: "training/keyboard_clicks/keyboard_raw_48k.wav", 4: "sample data/fan_48k.wav"}
 REAL_REGION = {"train": (0.0, 0.7), "val": (0.7, 0.8), "test": (0.8, 1.0)}
 BOOK_REGIONS = {"train": [(0.0, 2900.0), (12100.0, 17900.0)], "val": [(6000.0, 9000.0)]}
 VCTK_SPLIT = {"train": slice(0, 22), "val": slice(22, 24), "test": slice(24, 30)}

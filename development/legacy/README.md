@@ -13,3 +13,6 @@ The current pipeline is `development/training/train_manager_split.py`
 old relative paths and are not expected to run as-is. The Week-4 checkpoint
 used for before/after comparisons stays in `development/training/*_week4.*`,
 and the frozen Week-4 experts are in `development/eval/legacy_experts.py`.
+
+
+Note (2026-12-07): these scripts still use the original working paths (`sample data/`, `training/<noise>/`). Those files still exist there; `dataset/` holds hard links to the same files (see `dataset/README.md`).

@@ -62,13 +62,7 @@ from paths import DATA_ROOT  # noqa: E402
 SR = 48000
 N_MFCC, HOP, T = 40, 512, 94
 CLASSES = ["clean_speech", "plane_ambiance", "emf_static", "keyboard_clicks", "fan_hum"]
-NOISE = {
-    1: "sample data/plane_ambiance_48k.wav",
-    2: "training/emf_static/emf_raw_48k.wav",
-    3: "training/keyboard_clicks/keyboard_raw_48k.wav",
-    4: "sample data/fan_48k.wav",
-}
-SPEECH = "sample data/audiobook_48k.wav"
+from paths import NOISE_FILES as NOISE, SPEECH_FILE as SPEECH  # noqa: E402,F401
 NOISE_REGION = {"train": (0.0, 0.7), "val": (0.7, 0.8)}
 SPEECH_REGIONS = {"train": [(0.0, 2900.0), (12100.0, 17900.0)], "val": [(6000.0, 9000.0)]}
 SNR_RANGE = (-5.0, 20.0)

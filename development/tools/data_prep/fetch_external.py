@@ -2,7 +2,7 @@
 fetch_external.py
 -----------------
 Downloads the public datasets used for the v2 (multi-source) data into
-$DATA_ROOT/external/ (gitignored). Reproducible: fixed file lists.
+$DATA_ROOT/dataset/external/ (gitignored). Reproducible: fixed file lists.
 
   VCTK 0.92  (Univ. Edinburgh, CC BY 4.0): only mic1 FLAC of SPEAKERS x UTTS
              utterances, read straight out of the 11.7 GB zip with HTTP range
@@ -18,9 +18,9 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from paths import DATA_ROOT  # noqa: E402
+from paths import DATA_ROOT, EXTERNAL_DIR  # noqa: E402
 
-EXT = os.path.join(DATA_ROOT, "external")
+EXT = os.path.join(DATA_ROOT, EXTERNAL_DIR)
 VCTK_URL = "https://datashare.ed.ac.uk/bitstream/handle/10283/3443/VCTK-Corpus-0.92.zip"
 ESC_URL = "https://github.com/karoldvl/ESC-50/archive/master.zip"
 DEMAND = ["TBUS", "TCAR", "OOFFICE", "PCAFETER"]
