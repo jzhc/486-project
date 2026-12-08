@@ -307,7 +307,7 @@ on in-distribution *validation* chunks) gives **0.45** for v2 (v1: 0.90); v2 is
 trained on harder audio and is less confident everywhere. At 0.90 the v2
 manager sent 13 % of in-distribution chunks to RNNoise and lowered clean-speech
 SI-SDR on the standard test (151.6 → 31.3 dB; PESQ 4.64 → 4.60) — that run was
-replaced. Cost of 0.45: it catches only 7 % of validation babble (v1: 80 % at 0.90 on the
+replaced. Cost of 0.45: it catches only 7 % of validation babble (v1: 39 % at 0.90 on the
 same sweep), so the unseen-noise safety net is weaker.
 
 DSP MoE (`moe_manager_fb`) by manager, SI-SDR / PESQ:
