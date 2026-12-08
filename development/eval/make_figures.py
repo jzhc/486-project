@@ -181,7 +181,9 @@ def fig_ood():
     _save(fig, "fig_ood")
 
 
-def fig_emf_spectrogram(data_root):
+def fig_emf_spectrogram(data_root, slide=False):
+    """slide=True: 3 panels (no clean reference), larger text, written to
+    deliverables/presentation/ for the slides."""
     import librosa
     from data import build_set
     from cleaning.cleaner import denoise_control, denoise_moe
@@ -191,7 +193,9 @@ def fig_emf_spectrogram(data_root):
             ("RNNoise", denoise_control(item.noisy)),
             ("MoE (EMF expert)", denoise_moe(item.noisy)[0]),
             ("Clean reference", item.clean)]
-    fig, axes = plt.subplots(1, 4, figsize=(7.2, 2.4), sharey=True)
+    if slide:
+        sigs = [("Noisy input (0 dB)", sigs[0][1]), ("RNNoise", sigs[1][1]), ("MoE (EMF expert)", sigs[2][1])]
+    fig, axes = plt.subplots(1, len(sigs), figsize=(6.4, 2.7) if slide else (7.2, 2.4), sharey=True)
     ref = np.max(np.abs(librosa.stft(item.noisy[sl], n_fft=4096, hop_length=512)))
     for ax, (t, x) in zip(axes, sigs):
         S = librosa.amplitude_to_db(np.abs(librosa.stft(x[sl], n_fft=4096, hop_length=512)), ref=ref)
@@ -200,12 +204,19 @@ def fig_emf_spectrogram(data_root):
         im = ax.pcolormesh(tt, f / 1000, S, vmin=-90, vmax=0, cmap="magma", shading="auto",
                            rasterized=True)
         ax.set_ylim(0, 8)
-        ax.set_title(t, fontsize=8)
+        ax.set_title(t, fontsize=10 if slide else 8)
         ax.set_xlabel("Time (s)")
         ax.grid(False)
     axes[0].set_ylabel("Frequency (kHz)")
     cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.01)
     cb.set_label("dB")
+    if slide:
+        out = os.path.join(os.path.dirname(OUT), "..", "presentation")
+        os.makedirs(out, exist_ok=True)
+        fig.savefig(os.path.join(out, "emf_spectrogram_slide.png"), bbox_inches="tight", dpi=250)
+        plt.close(fig)
+        print("wrote slide spectrogram")
+        return
     _save(fig, "fig_emf_spectrogram")
 
 
@@ -415,3 +426,4 @@ if __name__ == "__main__":
     fig_data_diversity()
     fig_data_scaling()
     fig_emf_spectrogram(a.data_root)
+    fig_emf_spectrogram(a.data_root, slide=True)
