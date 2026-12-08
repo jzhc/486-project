@@ -24,14 +24,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
-# raw audio (WAVs, gitignored) lives under the repo root, one level above development/
-DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
 for p in (_ROOT, _HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
+from paths import DATA_ROOT  # noqa: E402
 
 RES = os.path.join(_ROOT, "results")
-MAIN_RUN, OOD_RUN = "test_v3", "test_ood_v3"   # results/benchmark/<run>/scores.csv
+MAIN_RUN, OOD_RUN = "test_v4", "test_ood_v4"   # results/benchmark/<run>/scores.csv
 OUT = os.path.join(os.path.dirname(_ROOT), "deliverables", "report", "figures")
 INK, MUTED, GRID = "#1f2328", "#59636e", "#e6e8eb"
 STYLE = {  # method -> (label, colour, marker, hatch)

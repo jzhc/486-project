@@ -189,7 +189,7 @@ The offline pipeline looks ahead: zero-phase filtering needs the whole run, and 
 (ii) \emph{Notches} stay causal IIR: at $Q{=}100$ their phase shift is confined to a few hertz around each tone.
 (iii) \emph{Routing.} The manager classifies the trailing 1\,s every 0.5\,s; a new route is adopted after two consecutive wins (hysteresis), so a noise change takes effect after 1.0--1.5\,s. Until the first decision the fallback (RNNoise) runs.
 (iv) \emph{Buzz estimate} runs on a background thread every 2--4\,s, so the audio callback never blocks.
-\textbf{Latency budget:} 10\,ms frame + 10.6\,ms FIR + 20\,ms RNNoise $\approx$ 41\,ms, plus the sound card buffer. On one Apple M3 Pro core a frame takes 2.8\,ms on average (max 14\,ms over 3,000 frames).
+\textbf{Latency budget:} 10\,ms frame + 10.6\,ms FIR + 20\,ms RNNoise $\approx$ 41\,ms, plus the sound card buffer. On one Apple M3 Pro core a 10\,ms frame takes 0.77\,ms on average (7.7\% of a core); RNNoise itself accounts for 0.49\,ms. We cut the wrapper cost by sharing the 50\,Hz FIR between the high-pass and EMF routes and by implementing the bypass as a delay line instead of a convolution (from 0.92\,ms, with identical output).
 
 % =========================================================================
 \section{Experiments}
@@ -211,7 +211,7 @@ Table~\ref{tab:main} and Figure~\ref{fig:snr} show the results. EMF static benef
 
 \textbf{Robustness of the adaptive comb.} To imitate a different power supply we frequency-shifted the test EMF noise by $\times0.8$ and $\times1.15$ (0/5/10\,dB). The fixed 840\,Hz comb reached 12.39\,dB / 2.34 PESQ, the adaptive comb 13.16\,dB / 2.78, and RNNoise 9.80\,dB / 2.15.
 
-\textbf{Streaming.} The causal version scores 11.68\,dB / 2.55 PESQ on EMF (offline 12.60 / 2.66) and matches offline within 0.14\,dB on the other noise classes. It still beats RNNoise in every class. Its main cost is on clean speech (PESQ 4.52 vs.\ 4.64), because RNNoise runs until the first routing decision.
+\textbf{Streaming.} The causal version scores 11.93\,dB / 2.57 PESQ on EMF (offline 12.60 / 2.66) and matches offline within 0.14\,dB on the other noise classes. It still beats RNNoise in every class. Its main cost is on clean speech (PESQ 4.52 vs.\ 4.64), because RNNoise runs until the first routing decision.
 
 \begin{table*}[t]
 \caption{Test results, mean over $-5$ to $15$\,dB (SI-SDR in dB / PESQ-WB / STOI). MoE (manager) equals MoE (oracle) on every test item. RNNoise\,+\,dry and the streaming MoE are discussed in the text and in \texttt{results/benchmark/RESULTS.md}.}

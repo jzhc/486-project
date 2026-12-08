@@ -38,7 +38,7 @@ from pyrnnoise import RNNoise
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Manager CNN Architecture (matches training/training_manager.py)
+# Manager CNN architecture (single definition; training/train_manager_split.py imports it)
 # ─────────────────────────────────────────────────────────────────────────────
 class ManagerCNN(nn.Module):
     """Lightweight CNN noise classifier."""
@@ -110,14 +110,21 @@ def _load_manager(model_path: str, stats_path: str, device: torch.device):
 
 
 
-def _classify_chunk(chunk, model, mfcc_mean, mfcc_std, device) -> np.ndarray:
-    """MFCC (40 x 94) of one 1 s chunk -> softmax class probabilities."""
+def mfcc_features(chunk: np.ndarray) -> np.ndarray:
+    """The manager's input: 40 x 94 MFCCs (hop 512) of one 1 s chunk, padded or
+    cut to exactly 1 s. The single definition used for training, evaluation and
+    inference."""
     if len(chunk) < CHUNK_SAMPLES:
         chunk = np.pad(chunk, (0, CHUNK_SAMPLES - len(chunk)))
     else:
         chunk = chunk[:CHUNK_SAMPLES]
-    mfcc = librosa.feature.mfcc(y=chunk, sr=SAMPLE_RATE, n_mfcc=N_MFCC, hop_length=HOP_LENGTH)
-    mfcc = np.pad(mfcc, ((0, 0), (0, max(0, 94 - mfcc.shape[1]))))[:, :94]
+    m = librosa.feature.mfcc(y=chunk, sr=SAMPLE_RATE, n_mfcc=N_MFCC, hop_length=HOP_LENGTH)
+    return np.pad(m, ((0, 0), (0, max(0, 94 - m.shape[1]))))[:, :94].astype(np.float32)
+
+
+def _classify_chunk(chunk, model, mfcc_mean, mfcc_std, device) -> np.ndarray:
+    """MFCC (40 x 94) of one 1 s chunk -> softmax class probabilities."""
+    mfcc = mfcc_features(chunk)
     x = torch.tensor((mfcc - mfcc_mean) / mfcc_std, dtype=torch.float32)[None, None].to(device)
     with torch.no_grad():
         return torch.softmax(model(x)[0], 0).cpu().numpy()

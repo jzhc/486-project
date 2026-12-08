@@ -109,8 +109,8 @@ Run from the repo root, in this order. Each step writes CSV/JSON (+ config) unde
 | 3. Fallback threshold | `python development/eval/tune_fallback.py` | `development/results/manager_split/fallback_sweep.csv` |
 | 4. Expert selection (val) | `python development/eval/sweep_experts.py` and `python development/eval/sweep_emf_notch.py` | `development/results/benchmark/expert_sweep/`, `emf_notch_sweep/` |
 | 4b. Dry-mix / adaptive-comb / post-filter sweeps (val) | `python development/eval/sweep_dry.py`, `python development/eval/sweep_adaptive_comb.py`, `python development/eval/sweep_stationary.py` | `development/results/benchmark/{dry_sweep,adaptive_comb,stationary_sweep}/` |
-| 5. Main benchmark (test) | `python development/eval/benchmark.py --split test --tag test_v3 --methods noisy rnnoise rnnoise_dry blind_emf legacy_oracle moe_oracle moe_manager_nodry moe_manager_fb moe_stream` | `development/results/benchmark/test_v3/scores.csv` |
-| 6. Unseen-noise benchmark | `python development/eval/benchmark.py --split test --ood --tag test_ood_v3 --methods noisy rnnoise moe_manager moe_manager_fb moe_stream` | `development/results/benchmark/test_ood_v3/` |
+| 5. Main benchmark (test) | `python development/eval/benchmark.py --split test --tag test_v4 --methods noisy rnnoise rnnoise_dry blind_emf legacy_oracle moe_oracle moe_manager_nodry moe_manager_fb moe_stream moe_alt_fb specgate` | `development/results/benchmark/test_v4/scores.csv` |
+| 6. Unseen-noise benchmark | `python development/eval/benchmark.py --split test --ood --tag test_ood_v4 --methods noisy rnnoise moe_manager moe_manager_fb moe_stream moe_alt_fb specgate` | `development/results/benchmark/test_ood_v4/` |
 | 7. Real-world clips | `python development/eval/ood_real.py` | `development/results/ood_real/summary.csv` + output WAVs next to the inputs |
 | 7b. Classifier comparison (6 models) | `python development/training/compare_classifiers.py` | `development/results/classifier_compare/`, `development/training/manager_alt.joblib` |
 | 7c. Second-algorithm benchmarks | `python development/eval/sweep_specgate.py`, then `python development/eval/benchmark.py --split test --tag test_alg2 --methods moe_alt_fb specgate specgate_default` (and `--ood --tag test_ood_alg2 --methods moe_alt_fb specgate`) | `development/results/benchmark/{specgate_sweep,test_alg2,test_ood_alg2}/` |
@@ -148,10 +148,12 @@ raw results; `deliverables/` holds what gets handed in or demoed.
 README.md, CHANGELOG.md, CLAUDE.md, requirements.txt
 development/
   cleaning/     cleaner.py (CLI, offline MoE), experts.py, streaming.py (causal MoE), live.py (mic demo)
-  training/     train_manager_split.py (current), manager_model.pth, mfcc_stats.npz, Week-4 scripts
+  training/     train_manager_split.py, compare_classifiers.py, manager_model.pth, mfcc_stats.npz
   eval/         data.py, metrics.py, benchmark.py, sweeps, make_figures.py, make_demo_clips.py
   results/      benchmark/ (scores + configs, RESULTS.md), manager_split/, ood_real/
-  tools/        ab_cmp.py (A/B player), convert_to_48k.py, build_live_package.py, data_prep/
+  tools/        ab_cmp.py (A/B player), convert_to_48k.py, build_live_package.py
+  legacy/       Week-4 scripts and features, kept for reference (see legacy/README.md)
+  paths.py      DATA_ROOT ($MOE_DATA_ROOT or repo root): where scripts look for raw audio
 deliverables/
   report/       final_report.tex, references.bib, figures/ (generated)
   demo/         A/B clips (generated, gitignored) + ab_cmp.py
@@ -165,7 +167,7 @@ deliverables/
 | `development/cleaning/streaming.py` | Causal frame-by-frame MoE (`StreamingMoE`, `denoise_stream`); latency budget in its docstring |
 | `development/cleaning/live.py` | Live mic → headphones demo (sounddevice) |
 | `development/training/train_manager_split.py` | Current manager training (time-region split, SNR/level augmentation) |
-| `development/training/training_manager.py`, `extract_features.py`, `mix_noise.py` | Week-4 pipeline, kept for reference (its random per-chunk split was leaky) |
+| `development/legacy/week4/` | Week-4 pipeline (`training_manager.py`, `extract_features.py`, `mix_noise.py`, ...), kept for reference; its random per-chunk split was leaky |
 | `development/eval/legacy_experts.py` | Frozen Week-4 experts for before/after comparison |
 | `development/tools/build_live_package.py` | Regenerates `deliverables/live_mode/` from the development code |
 | `CHANGELOG.md` | Dated log of changes and results (AI-assisted work disclosed there) |

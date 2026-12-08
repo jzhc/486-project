@@ -44,11 +44,10 @@ import soundfile as sf
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
-# raw audio (WAVs, gitignored) lives under the repo root, one level above development/
-DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
 for p in (_ROOT, os.path.join(_ROOT, "eval")):
     if p not in sys.path:
         sys.path.insert(0, p)
+from paths import DATA_ROOT  # noqa: E402
 
 SR = 48000
 N_MFCC, HOP, T = 40, 512, 94
@@ -77,9 +76,9 @@ def _rms(x):
 
 
 def mfcc(chunk):
-    import librosa
-    m = librosa.feature.mfcc(y=chunk, sr=SR, n_mfcc=N_MFCC, hop_length=HOP)
-    return np.pad(m, ((0, 0), (0, max(0, T - m.shape[1]))))[:, :T].astype(np.float32)
+    """Same features the deployed manager computes at inference."""
+    from cleaning.cleaner import mfcc_features
+    return mfcc_features(chunk)
 
 
 def _make_chunk(args):

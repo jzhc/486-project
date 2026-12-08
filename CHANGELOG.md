@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-07 (b) — Streaming compute cut + code cleanup
+AI-assisted (Claude Code). No change to any offline result.
+
+- **Streaming compute** (`cleaning/streaming.py`): the per-frame cost went from 0.92 to 0.77 ms per 10 ms frame (one M3 Pro core, frames back to back).
+  - The 50 Hz FIR is computed once and shared: the EMF notches run on its output.
+  - The bypass path is a delay line instead of a 1023-tap convolution.
+  - The weight smoothing is vectorised.
+  - RNNoise itself is 0.49 ms of the 0.77 ms. That is the floor for this wrapper; an earlier estimate of 0.05 ms was a measurement mistake (re-fed an already-silenced buffer).
+- **Bug fix found by the check:** the old streaming EMF-filter update fed the current frame twice when warming the new filter. Streaming EMF improved 11.68 → 11.93 dB / 2.55 → 2.57 PESQ, and switching 10.28 → 10.30 dB. All other streaming classes are bit-identical.
+- **Cleanup:**
+  - One MFCC implementation (`cleaner.mfcc_features`) for training, eval and inference.
+  - One `DATA_ROOT` definition (`development/paths.py`) instead of 14 copies.
+  - Week-4 scripts and features moved to `development/legacy/week4/` (with a README).
+  - Removed unused `torchvision`, `torchaudio` and `thop` from requirements.
+  - The pause gate was kept: `eval/sweep_experts.py` still uses it to reproduce the reported "no effect" result.
+- **Check:** full test and unseen-noise benchmarks re-run (`test_v4/`, `test_ood_v4/`). Every method is bit-identical to `test_v3/`, `test_alg2/` and their OOD runs, except `moe_stream` (bug fix above).
+- Figures, demo clips and `deliverables/live_mode/` regenerated.
+
 ## 2026-12-07 — Second algorithms: manager classifier comparison + classical denoising baseline
 AI-assisted (Claude Code). Course requirement: try at least two algorithms and compare them.
 

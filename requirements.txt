@@ -4,12 +4,9 @@ scipy
 soundfile
 librosa
 torch
-torchvision
-torchaudio
 pyrnnoise==0.4.5
 noisereduce
 matplotlib
-thop
 pygame
 # evaluation (eval/)
 pesq

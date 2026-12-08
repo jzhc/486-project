@@ -23,10 +23,9 @@ import soundfile as sf
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
-# raw audio (WAVs, gitignored) lives under the repo root, one level above development/
-DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
+from paths import DATA_ROOT  # noqa: E402
 
 CLIPS = ["results/driving/noisy_input.wav", "results/street interview/noisy_input.wav"]
 NAMES = {-1: "fallback_rnnoise", 0: "clean_speech", 1: "plane_ambiance", 2: "emf_static",

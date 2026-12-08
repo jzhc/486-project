@@ -5,7 +5,8 @@ text). Noise: last 20% of each noise recording. SNR -5/0/5/10/15 dB, 2 reps
 each, plus 2 clean-only items and 2 "switching" items (noise class changes
 every 5 s, 5 dB). Seed 0.
 
-**Current numbers: `test_v3/`** (pipeline v3 = retrained manager + confidence
+**Current numbers: `test_v4/`** (identical to `test_v3/` for every method except
+`moe_stream`, whose EMF-filter update bug was fixed 2026-12-07; pipeline v3 = retrained manager + confidence
 fallback + SNR-adaptive dry mix + adaptive EMF comb; see CHANGELOG 2026-12-06 (d)).
 Earlier runs are kept for the before/after story: `test_final/` (Week-4
 manager), `test_final_manager_v2/` (v2: retrained manager, fixed 840 Hz comb,
@@ -14,7 +15,7 @@ no dry mix).
 The retrained manager routes every test chunk the same as oracle labels, so
 `moe_manager_fb` = `moe_oracle` on every item.
 
-## Mean over SNRs, test split (`test_v3/scores.csv`)
+## Mean over SNRs, test split (`test_v4/scores.csv`)
 
 Columns: `rnnoise` baseline; `rnnoise_dry` = RNNoise + the same SNR-adaptive
 dry mix as the MoE (a fairer baseline: everything except routing and expert
@@ -25,9 +26,9 @@ version (`cleaning/streaming.py`).
 
 | class | metric | noisy | RNNoise | RNNoise+dry | Week-4 MoE | blind EMF | MoE no-dry | **MoE** | MoE stream |
 |---|---|---|---|---|---|---|---|---|---|
-| EMF | SI-SDR dB | 5.01 | 9.11 | 9.41 | 9.84 | 12.60 | 12.07 | **12.60** | 11.68 |
-| EMF | PESQ-WB | 1.52 | 2.15 | 2.14 | 2.43 | 2.66 | 2.58 | **2.66** | 2.55 |
-| EMF | STOI | 0.936 | 0.943 | 0.945 | 0.957 | 0.972 | 0.970 | **0.972** | 0.968 |
+| EMF | SI-SDR dB | 5.01 | 9.11 | 9.41 | 9.84 | 12.60 | 12.07 | **12.60** | 11.93 |
+| EMF | PESQ-WB | 1.52 | 2.15 | 2.14 | 2.43 | 2.66 | 2.58 | **2.66** | 2.57 |
+| EMF | STOI | 0.936 | 0.943 | 0.945 | 0.957 | 0.972 | 0.970 | **0.972** | 0.969 |
 | keyboard | SI-SDR dB | 5.01 | 9.18 | 9.53 | 8.03 | 10.18 | 9.78 | **9.78** | 9.92 |
 | keyboard | PESQ-WB | 1.29 | 2.03 | 2.00 | 1.98 | 1.98 | 2.05 | **2.05** | 2.05 |
 | keyboard | STOI | 0.811 | 0.928 | 0.927 | 0.918 | 0.925 | 0.929 | **0.929** | 0.930 |
@@ -38,15 +39,15 @@ version (`cleaning/streaming.py`).
 | fan | PESQ-WB | 1.21 | 1.81 | 1.81 | 1.78 | 1.81 | 1.81 | **1.81** | 1.81 |
 | fan | STOI | 0.767 | 0.849 | 0.850 | 0.847 | 0.850 | 0.849 | **0.850** | 0.851 |
 | clean only | PESQ-WB | 4.64 | 3.81 | 4.17 | 4.64 | 4.17 | 4.64 | **4.64** | 4.52 |
-| switching | SI-SDR dB | 5.63 | 9.86 | 10.11 | 2.84 | 10.81 | 10.81 | **11.01** | 10.28 |
-| switching | PESQ-WB | 1.45 | 2.20 | 2.28 | 2.23 | 2.38 | 2.38 | **2.45** | 2.32 |
+| switching | SI-SDR dB | 5.63 | 9.86 | 10.11 | 2.84 | 10.81 | 10.81 | **11.01** | 10.30 |
+| switching | PESQ-WB | 1.45 | 2.20 | 2.28 | 2.23 | 2.38 | 2.38 | **2.45** | 2.33 |
 | switching | STOI | 0.916 | 0.953 | 0.954 | 0.885 | 0.955 | 0.957 | **0.957** | 0.955 |
 
 v2 -> v3 (MoE, mean): EMF 12.02 -> 12.60 dB / 2.59 -> 2.66 PESQ; plane
 8.76 -> 9.08 / 2.35 -> 2.45; fan 7.25 -> 7.53 dB; switching 10.82 -> 11.01 /
 2.37 -> 2.45. Keyboard and clean speech unchanged.
 
-## MoE minus RNNoise, per SNR (test_v3)
+## MoE minus RNNoise, per SNR (test_v4)
 
 SI-SDR dB:
 
@@ -189,9 +190,17 @@ On plane/keyboard/fan streaming is slightly *higher* (<= 0.14 dB), probably
 because its SNR estimate is continuous rather than per 1 s chunk (not verified). It loses on clean speech (4.52 vs 4.64)
 because the first ~1 s goes to the RNNoise fallback before the manager decides.
 
-CPU (M3 Pro, one core, background buzz thread): mean 2.8 ms per 10 ms frame,
-p99 9.2 ms, max 14 ms (12 of 3,000 frames over 10 ms; the audio device buffer
-absorbs these). The first-call librosa/torch warm-up is done in the constructor.
+CPU (M3 Pro, one core), per 10 ms frame, frames processed back to back:
+**0.77 ms mean** (7.7 % of a core). RNNoise itself is 0.49 ms of that; the two
+FIR high-passes + EMF notches ~0.17 ms; the manager (MFCC 1.4 ms + CNN 0.4 ms
+every 0.5 s) ~0.04 ms amortised; the rest is Python glue. Optimised 2026-12-07
+from 0.92 ms (shared 50 Hz FIR for EMF, bypass as a delay line instead of a
+convolution, vectorised weight smoothing). In a live-like test (5 ms gaps
+between frames, background buzz thread) single frames reached up to 14 ms
+(12 of 3,000 over 10 ms); the audio device buffer absorbs these. The
+first-call librosa/torch warm-up is done in the constructor.
+Since RNNoise is ~63 % of the cost, further wrapper optimisation has a small
+ceiling; the bigger lever would be a faster RNNoise build or a C port.
 
 ## Unseen noise and the confidence fallback — `test_ood_v3/`, `manager_split/fallback_sweep.csv`
 
