@@ -257,6 +257,56 @@ def fig_classifiers():
     _save(fig, "fig_classifiers")
 
 
+LEARNED_RUN = "test_learned"
+
+
+def fig_learned():
+    """(a) SI-SDR gain over the noisy input: generalists vs routed specialists.
+    (b) Specialization matrix: specialist k on noise j, relative to the same-size
+    generalist (diverging scale, 0 = no better than the generalist)."""
+    path = os.path.join(RES, "benchmark", LEARNED_RUN, "scores.csv")
+    if not os.path.exists(path):
+        print("skip fig_learned (no", path, ")")
+        return
+    df = pd.read_csv(path)
+    m = df.pivot_table(index="cls", columns="method", values="si_sdr", aggfunc="mean")
+    gain = m.sub(m["noisy"], axis=0)
+    style = [("rnnoise", "RNNoise (baseline)", "#257de0", ""),
+             ("learned_gen_small", "Learned generalist (29k)", "#00b894", ""),
+             ("learned_gen_large", "Learned generalist, large (107k)", "#00b894", "//"),
+             ("learned_moe_manager", "Learned MoE: 4 x 29k, manager-routed", "#f47230", "")]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.8), gridspec_kw={"width_ratios": [1.35, 1]})
+    x = np.arange(len(CLASSES))
+    w = 0.8 / len(style)
+    for i, (meth, lab, c, h) in enumerate(style):
+        v = [gain.loc[k, meth] for k, _ in CLASSES]
+        a.bar(x + (i - 1.5) * w, v, w * 0.92, color=c, hatch=h, edgecolor="white", lw=0.5, label=lab)
+    a.set_xticks(x, [n.split()[0] for _, n in CLASSES])
+    a.set_ylabel("SI-SDR gain over noisy (dB)")
+    a.set_title("(a) Specialists vs generalists, test set")
+    a.grid(axis="x", visible=False)
+    a.legend(frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
+    order = [k for k, _ in CLASSES]
+    M = np.array([[m.loc[j, f"learned_spec_{k}"] - m.loc[j, "learned_gen_small"] for j in order] for k in order])
+    lim = np.ceil(np.abs(M).max())
+    im = b.imshow(M, cmap="RdBu", vmin=-lim, vmax=lim)
+    for r in range(4):
+        for c in range(4):
+            b.text(c, r, f"{M[r, c]:+.1f}", ha="center", va="center", fontsize=7,
+                   color="white" if abs(M[r, c]) > 0.6 * lim else INK)
+    short = [n.split()[0] for _, n in CLASSES]
+    b.set_xticks(range(4), short)
+    b.set_yticks(range(4), [f"{s} expert" for s in short])
+    b.set_xlabel("Test noise")
+    b.set_title("(b) Specialist minus generalist (dB)")
+    b.grid(False)
+    for sp in b.spines.values():
+        sp.set_visible(False)
+    fig.colorbar(im, ax=b, fraction=0.046, pad=0.04)
+    fig.tight_layout()
+    _save(fig, "fig_learned")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=DATA_ROOT)
@@ -266,4 +316,5 @@ if __name__ == "__main__":
     fig_manager()
     fig_ood()
     fig_classifiers()
+    fig_learned()
     fig_emf_spectrogram(a.data_root)

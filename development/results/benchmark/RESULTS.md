@@ -179,6 +179,59 @@ DeepFilterNet (a stronger neural 48 kHz denoiser) was planned as a third
 baseline but could not be installed: no prebuilt package for this platform and
 Python version, and building it needs a Rust toolchain.
 
+## Learned experts: specialists vs generalists — `test_learned/`, `../learned/`
+Question: if the experts are *learned* instead of DSP, does a routed set of
+specialists beat one generalist, and is that just because it has more parameters?
+
+Model (`learned/bandgain.py`): RNNoise-style band-gain GRU. STFT 960/480
+(sqrt-Hann), 32 mel bands, log band energy in, 32 gains out
+(Linear+tanh → GRU → Linear+sigmoid), gains interpolated back to 481 bins.
+Target: ideal band gain sqrt(E_clean/E_noisy), loss MSE on sqrt(gain).
+Data: 2 s mixtures from the *train* time regions (1200 per noise class), val from
+the manager-val regions; SNR U(−5, 20) dB. Every model gets the same 9,000
+Adam updates (batch 32) and keeps its best-validation checkpoint
+(`learned/train_bandgain.py`, seed 7).
+
+| Model | Params | Trained on |
+|---|---|---|
+| `gen_small` | 29,152 | all 4 noises (4,800 seqs) |
+| `gen_large` | 107,424 | all 4 noises (3.7× params; ≈ 4 specialists' 117k) |
+| `spec_k` (×4) | 29,152 each | noise k only (1,200 seqs) |
+
+Learned MoE: specialists chosen per 1 s chunk by the manager (`learned_moe_manager`)
+or by ground truth (`learned_moe_oracle`, identical here: manager accuracy ≈ 100 %);
+clean chunks pass through; low-confidence chunks go to `gen_small`; 10 ms crossfades.
+
+Test set, mean over −5…15 dB (SI-SDR dB / PESQ-WB):
+
+| Class | RNNoise | DSP MoE (ours) | gen_small | gen_large | learned MoE |
+|---|---|---|---|---|---|
+| EMF | 9.11 / 2.15 | **12.60 / 2.66** | 10.12 / 2.55 | 10.14 / 2.54 | 10.26 / 2.56 |
+| Keyboard | 9.18 / 2.03 | 9.78 / 2.05 | 10.13 / 2.01 | 10.33 / **2.14** | **10.34** / 2.12 |
+| Plane | 8.38 / 2.32 | 9.08 / 2.45 | 9.06 / 2.39 | 9.15 / 2.44 | **9.28 / 2.47** |
+| Fan | 7.25 / 1.81 | 7.53 / 1.81 | 8.96 / 1.91 | **9.06** / 1.94 | 9.03 / **1.95** |
+| Switching | 9.86 / 2.20 | **11.01 / 2.45** | 10.37 / 2.33 | 10.27 / 2.32 | 10.21 / 2.35 |
+| Clean only (PESQ) | 3.81 | 4.64 | 4.54 | 4.54 | 4.64 |
+
+Paired per item (learned MoE minus …, SI-SDR):
+* vs `gen_small` (same size per expert): wins 37/40 single-noise items, but only
+  +0.08 (fan) to +0.22 dB (plane); loses on both switching items (−0.16 dB).
+* vs `gen_large` (similar total params): +0.12 EMF, +0.12 plane, ≈0 keyboard
+  and fan. **Most of the specialists' edge is matched by one bigger generalist.**
+* vs RNNoise: +0.9…+1.8 dB mean, but by SNR the learned models *lose* at
+  −5 and 0 dB (learned MoE 2.03 / 5.49 vs RNNoise 2.24 / 5.83) and win clearly
+  at 10–15 dB (13.81 / 18.03 vs 11.88 / 13.38). The DSP MoE is best at low SNR.
+
+Specialization matrix (`../learned/specialization_matrix.csv`, specialist k on
+noise j minus `gen_small`, dB): diagonal +0.1…+0.2; off-diagonal −1.1…−11.7
+(fan expert on EMF −11.7). Specialists are genuinely specialized: wrong routing
+is costly, which is why the manager and its fallback matter.
+
+Caveats: one speaker, one recording per noise; equal update budget means the
+large generalist was still improving (val loss 0.0103 vs 0.0115 small) and might
+gain more with longer training; the learned models are offline (not streamed).
+Speed is not comparable to RNNoise here (batched PyTorch vs per-frame C calls).
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,

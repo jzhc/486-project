@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-07 (c) — Learned experts: specialists vs generalists
+AI-assisted (Claude Code). Adds a learned version of the MoE, to test whether *learned* specialization helps and whether it is just more parameters.
+
+- **Model** (`development/learned/bandgain.py`): a small RNNoise-style band-gain GRU (32 mel bands, 960/480 STFT, ideal-band-gain target, MSE on sqrt gains).
+- **Training** (`development/learned/train_bandgain.py`): 2 s mixtures from the train time regions only (1200 per noise), validation from the manager-val regions, seed 7. Six models, each with the same 9,000 Adam updates and best-validation checkpoint: `gen_small` (29k params, all noises), `gen_large` (107k, all noises; ≈ the 4 specialists' combined 117k), `spec_1..4` (29k, one noise each). Checkpoints in `development/learned/checkpoints/` (~1 MB total), histories in `development/results/learned/`.
+- **Benchmark** (`development/learned/methods.py`, `run_benchmark.py`; results `results/benchmark/test_learned/`): same seeded test set and metrics as every other method.
+  - Learned MoE (manager-routed specialists) vs same-size generalist: wins 37/40 single-noise items, but only +0.08…+0.22 dB SI-SDR; −0.16 dB on switching audio.
+  - vs the 107k generalist: ≈ tie on keyboard/fan, +0.12 dB on EMF/plane. Most of the specialist edge is parameter count.
+  - Specialization matrix: specialists are +0.1…0.2 dB on their own noise and −1…−12 dB on others.
+  - All learned models beat RNNoise on average (+0.9…1.8 dB) but lose at −5/0 dB; the DSP MoE stays best at low SNR and on EMF (12.60 vs 10.26 dB).
+- Bug caught during the run: crossfade weights lost mass in the first/last 5 ms, so "pass-through" clean items scored 48 dB instead of exact; fixed by normalizing the weights.
+- New figure `fig_learned` (make_figures.py), RESULTS.md section, paper subsection + table + abstract/conclusion sentences, GRU citation.
+- Not done (time): unseen-noise test of the learned models, streaming versions, hyperparameter tuning.
+
 ## 2026-12-07 (b) — Streaming compute cut + code cleanup
 AI-assisted (Claude Code). No change to any offline result.
 
