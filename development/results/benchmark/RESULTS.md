@@ -329,6 +329,28 @@ EMF (11.16) and fan (10.87); cabin stays low (8.50) because of the bus-trained
 cabin specialist. Fan PESQ 1.58 < RNNoise 1.78 is unchanged by the manager (fan
 expert = RNNoise + dry mix; the dry mix keeps more fan noise).
 
+### Would more data help? Data-scaling curve — `../learned/data_scaling.csv`, `test_xsource_scaling/`, `test_scaling/`
+29k learned generalist retrained on v2 data with only a share f of the external
+*training* sources (`MOE_V2_FRAC`; VCTK speakers, ESC-50 clips, DEMAND channels,
+pool of synthetic devices); always 4,800 sequences, 9,000 updates; f = 0 is v1.
+
+| f | 0 % | 10 % | 25 % | 50 % | 100 % |
+|---|---|---|---|---|---|
+| sources (speakers / ESC clips / bus channels / synth devices) | 0 | 3 / 3 / 2 / 20 | 6 / 6 / 4 / 50 | 11 / 12 / 8 / 100 | 22 / 24 / 16 / ∞ |
+| Cross-source mean SI-SDR | 6.84 | 10.05 | 10.18 | 10.22 | 10.36 |
+| Cross-source keyboard | 6.79 | 9.15 | 9.64 | 10.30 | 10.33 |
+| Original-recording test mean | 9.57 | 9.15 | 9.15 | 9.04 | 9.14 |
+
+Most of the benefit comes from leaving the single-recording regime: 10 % of
+the sources gives +3.2 dB on unseen audio; the next 90 % gives +0.3 dB. Only
+keyboard (real, varied ESC-50 recordings) keeps improving up to 50 %. The
+in-domain cost (−0.4 dB) is paid at once and does not grow. So more data of the
+*same kinds* has diminishing returns for this 29k model; the next gains would
+come from new kinds of real recordings (real cabin, real PSU/fan noise) and from
+a bigger test set, not from more of what we have. Caveats: one run per point
+(no seeds repeated), and the EMF/fan test noise is synthetic, which likely makes
+those two classes saturate early.
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,

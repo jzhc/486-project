@@ -364,6 +364,44 @@ def fig_data_diversity():
     fig.tight_layout()
     _save(fig, "fig_data_diversity")
 
+def fig_data_scaling():
+    """Cross-source SI-SDR of the 29k learned generalist vs the share of external
+    training sources (0 % = v1: one recording per class). Same data volume
+    (4,800 sequences) and updates at every point; only source variety changes."""
+    path = os.path.join(RES, "learned", "data_scaling.csv")
+    if not os.path.exists(path):
+        print("skip fig_data_scaling")
+        return
+    d = pd.read_csv(path)
+    d = d[d.metric == "si_sdr"]
+    fr = sorted(d.frac_pct.unique())
+    xs = np.arange(len(fr))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.6), sharey=False)
+    series = [("emf", "EMF*", "#00b894", "^"), ("keyb", "Keyboard", "#f47230", "s"),
+              ("plane", "Cabin", "#257de0", "o"), ("fan", "Fan*", "#f2a600", "D")]
+    x = d[d.test == "xsource"].pivot(index="frac_pct", columns="class", values="value").loc[fr]
+    for c, lab, col, mk in series:
+        a.plot(xs, x[c], color=col, marker=mk, label=lab)
+    a.set_xticks(xs, [f"{f}%" for f in fr])
+    a.set_xlabel("Share of external training sources")
+    a.set_ylabel("SI-SDR (dB)")
+    a.set_title("(a) Unseen speakers / sources, per class")
+    a.legend(frameon=False, fontsize=6.5, loc="lower right")
+    for test, lab, col, ls in (("xsource", "Unseen speakers / sources", "#6a4ce2", "-"),
+                                ("standard", "Original recordings (test region)", "#59636e", "--")):
+        y = d[(d.test == test) & (d["class"] == "mean")].set_index("frac_pct").loc[fr, "value"]
+        b.plot(xs, y, color=col, ls=ls, marker="o", label=lab)
+    b.set_xticks(xs, [f"{f}%" for f in fr])
+    b.set_xlabel("Share of external training sources")
+    b.set_ylabel("Mean SI-SDR over 4 noises (dB)")
+    b.set_title("(b) Mean: gains saturate after 10 %")
+    b.legend(frameon=False, fontsize=6.5, loc="lower right")
+    fig.text(0.01, -0.04, "Learned 29k generalist; 4,800 training sequences and 9,000 updates at every point. "
+             "0 % = one recording per class (v1). * synthetic test noise.", fontsize=6, color=MUTED)
+    fig.tight_layout()
+    _save(fig, "fig_data_scaling")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=DATA_ROOT)
@@ -375,4 +413,5 @@ if __name__ == "__main__":
     fig_classifiers()
     fig_learned()
     fig_data_diversity()
+    fig_data_scaling()
     fig_emf_spectrogram(a.data_root)

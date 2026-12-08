@@ -9,6 +9,7 @@ learned_spec_<k>                        specialist k on every input (for the 4x4
 learned_moe_oracle                      ground-truth chunk labels pick the specialist
 learned_moe_manager                     Manager CNN picks the specialist; a low-confidence
                                         chunk (route() -> -1) goes to gen_small
+learned_f{10,25,50}_gen_small           data-scaling runs (v2 data, fraction of external sources)
 learned2_*                              the same six models trained on the v2
                                         multi-source data (checkpoints_v2/)
 In both MoE variants a clean_speech chunk passes through untouched, as in the DSP MoE.
@@ -26,7 +27,9 @@ from cleaning.cleaner import CHUNK_SAMPLES, route
 from benchmark import register  # eval/ is on sys.path (see run_benchmark.py)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_CKPT = {"learned": os.path.join(_HERE, "checkpoints"), "learned2": os.path.join(_HERE, "checkpoints_v2")}
+_CKPT = {"learned": os.path.join(_HERE, "checkpoints"), "learned2": os.path.join(_HERE, "checkpoints_v2"),
+         # data-scaling runs: v2 data with only f % of the external training sources
+         **{f"learned_f{f}": os.path.join(_HERE, f"checkpoints_v2_f{f}") for f in (10, 25, 50)}}
 _CACHE = {}
 _XFADE = 480
 
@@ -76,3 +79,5 @@ for _v in ("learned", "learned2"):
         register(f"{_v}_spec_{_k}", lambda x, item, ctx, k=_k, v=_v: _den(f"spec_{k}", v)(x))
     register(f"{_v}_moe_oracle", lambda x, item, ctx, v=_v: _moe(x, item.labels, v))
     register(f"{_v}_moe_manager", lambda x, item, ctx, v=_v: _moe(x, route(ctx["mgr_probs"]), v))
+for _f in (10, 25, 50):
+    register(f"learned_f{_f}_gen_small", lambda x, item, ctx, v=f"learned_f{_f}": _den("gen_small", v)(x))

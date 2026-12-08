@@ -1,0 +1,14 @@
+{
+  "methods": [
+    "noisy",
+    "learned_f10_gen_small",
+    "learned_f25_gen_small",
+    "learned_f50_gen_small"
+  ],
+  "split": "test",
+  "seed": 0,
+  "manager": "v1",
+  "set_kw": {},
+  "extra_module": "learned.methods",
+  "ood": false
+}

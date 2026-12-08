@@ -30,6 +30,11 @@ Augmentation (training and validation only, each with p = 0.5):
   to speech and noise alike; noise speed change U(0.85, 1.15).
   The training target keeps the reverb of the speech (we denoise, not dereverb).
 
+Data-scaling runs: MOE_V2_FRAC=f (0 < f <= 1) keeps only a fraction of the
+external TRAINING sources: VCTK speakers ceil(22 f), ESC-50 clips ceil(24 f),
+DEMAND channels ceil(16 f), and a fixed pool of ceil(200 f) synthetic EMF/fan
+"devices" (f = 1: every sequence is a new random device). Val/test unchanged.
+
 Caveat: EMF and fan have no public recordings; their cross-source test items
 are synthetic (from held-out seeds), so for those two classes the test checks
 "new devices of the same physical kind", not real-world recordings.
@@ -47,6 +52,17 @@ from scipy.signal import fftconvolve, lfilter, resample_poly
 
 SR = 48000
 EXT = "external"
+
+
+def _frac():
+    return float(os.environ.get("MOE_V2_FRAC", "1"))
+
+
+def _keep(seq, split):
+    f = _frac()
+    if split != "train" or f >= 1:
+        return seq
+    return seq[: max(1, int(np.ceil(len(seq) * f)))]
 AUDIOBOOK = "sample data/audiobook_48k.wav"
 REAL_NOISE = {1: "sample data/plane_ambiance_48k.wav", 2: "training/emf_static/emf_raw_48k.wav",
               3: "training/keyboard_clicks/keyboard_raw_48k.wav", 4: "sample data/fan_48k.wav"}
@@ -78,7 +94,7 @@ def _vctk_speakers(root):
 
 @lru_cache(None)
 def _vctk_files(root, split):
-    spk = _vctk_speakers(root)[VCTK_SPLIT[split]]
+    spk = _keep(_vctk_speakers(root)[VCTK_SPLIT[split]], split)
     return tuple(f for s in spk for f in sorted(glob.glob(os.path.join(root, EXT, "vctk", s, "*.flac"))))
 
 
@@ -90,7 +106,7 @@ def _esc_keyboard(root, split):
         fn, fold, _, cat = line.split(",")[:4]
         if cat == "keyboard_typing" and int(fold) in ESC_FOLDS[split]:
             out.append(os.path.join(base, "audio", fn))
-    return tuple(out)
+    return tuple(_keep(out, split))
 
 
 @lru_cache(None)
@@ -172,7 +188,8 @@ def synth_fan(dur, rng):
 # ── noise ───────────────────────────────────────────────────────────────────
 def _demand(root, split, dur, rng):
     env, (lo, hi) = DEMAND_ENV[split]
-    path = os.path.join(root, EXT, "demand", env, f"ch{rng.integers(1, 17):02d}.wav")
+    chans = _keep(list(range(1, 17)), split)
+    path = os.path.join(root, EXT, "demand", env, f"ch{chans[rng.integers(len(chans))]:02d}.wav")
     total = sf.info(path).duration
     return _read(path, rng.uniform(lo * total, hi * total - dur), dur)
 
@@ -189,6 +206,9 @@ def _esc_keys(root, split, dur, rng):
 
 
 def other_noise(root, cls, split, dur, rng):
+    if cls in (2, 4) and split == "train" and _frac() < 1:   # limited pool of synthetic devices
+        dev = int(rng.integers(int(np.ceil(200 * _frac()))))
+        rng = np.random.default_rng(1_000_000 + 1000 * cls + dev)
     if cls == 1:
         return _demand(root, split, dur, rng)
     if cls == 2:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 (f) — Data-scaling curve + paper section on cross-source results
+AI-assisted (Claude Code). No new downloads.
+
+- `MOE_V2_FRAC` (learned/data_v2.py, train_bandgain.py) keeps only a share of the external training sources; the 29k generalist was retrained at 10/25/50 % (same 4,800 sequences, 9,000 updates). Results: `results/learned/data_scaling.csv`, `results/benchmark/test_xsource_scaling/`, `test_scaling/`; figure `fig_data_scaling`.
+- Cross-source mean SI-SDR: 0 % (v1) 6.84 → 10 % 10.05 → 25 % 10.18 → 50 % 10.22 → 100 % 10.36 dB. Leaving the single-recording regime gives almost all of the gain; only keyboard (real, varied clips) keeps rising to 50 %. Original-test mean drops 0.4 dB once and stays flat.
+- Paper: new subsection "Generalization to unseen speakers and noise sources" (table, `fig_data_diversity`, `fig_data_scaling`), abstract/limitations/conclusion sentences, VCTK/ESC-50/DEMAND citations. Not compiled locally (no TeX); braces and environments balance.
+
 ## 2026-12-07 (e) — Manager retrained on multi-source data
 AI-assisted (Claude Code).
 

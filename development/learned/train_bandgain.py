@@ -62,9 +62,11 @@ DATA = "v1"
 
 def _dirs():
     v2 = DATA == "v2"
-    return (os.path.join(_HERE, "_cache_v2" if v2 else "_cache"),
-            os.path.join(_HERE, "checkpoints_v2" if v2 else "checkpoints"),
-            os.path.join(_ROOT, "results", "learned", "v2") if v2 else os.path.join(_ROOT, "results", "learned"))
+    f = float(os.environ.get("MOE_V2_FRAC", "1"))
+    sfx = f"_f{int(round(f * 100))}" if v2 and f < 1 else ""     # data-scaling runs (data_v2.py)
+    return (os.path.join(_HERE, ("_cache_v2" if v2 else "_cache") + sfx),
+            os.path.join(_HERE, ("checkpoints_v2" if v2 else "checkpoints") + sfx),
+            os.path.join(_ROOT, "results", "learned", "v2" + sfx) if v2 else os.path.join(_ROOT, "results", "learned"))
 MODELS = {"gen_small": (64, (1, 2, 3, 4)), "gen_large": (128, (1, 2, 3, 4)),
           **{f"spec_{k}": (64, (k,)) for k in (1, 2, 3, 4)}}
 
