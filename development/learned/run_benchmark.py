@@ -7,6 +7,8 @@ Imports benchmark as a module (not __main__) so that learned.methods registers
 into the same METHODS table the worker processes use.
 
   python learned/run_benchmark.py --split test --tag test_learned
+  python learned/run_benchmark.py --set xsource --tag test_xsource --methods ...
+  (--set xsource: unseen VCTK speakers + unseen noise sources, learned/data_v2.py)
 """
 import argparse
 import os
@@ -29,6 +31,10 @@ if __name__ == "__main__":
     ap.add_argument("--tag", default=None)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--ood", action="store_true")
+    ap.add_argument("--set", default="standard", choices=["standard", "xsource"])
     a = ap.parse_args()
+    if a.set == "xsource":
+        from learned.data_v2 import build_xsource_set
+        benchmark.build_set = lambda root, split, seed, **kw: build_xsource_set(root, seed)
     benchmark.summarize(benchmark.run(a.methods, a.split, 0, tag=a.tag,
                                       extra_module="learned.methods", ood=a.ood))

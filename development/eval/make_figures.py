@@ -307,6 +307,61 @@ def fig_learned():
     _save(fig, "fig_learned")
 
 
+XSOURCE_RUN = "test_xsource"
+
+
+def fig_data_diversity():
+    """(a) SI-SDR gain over noisy on the cross-source test (unseen speakers and
+    noise sources): v1 (one recording per class) vs v2 (multi-source) models.
+    (b) Manager confusion on the same audio (row-normalized)."""
+    path = os.path.join(RES, "benchmark", XSOURCE_RUN, "scores.csv")
+    cm_path = os.path.join(RES, "learned", "v2", "manager_confusion_xsource.csv")
+    if not (os.path.exists(path) and os.path.exists(cm_path)):
+        print("skip fig_data_diversity")
+        return
+    df = pd.read_csv(path)
+    m = df.pivot_table(index="cls", columns="method", values="si_sdr", aggfunc="mean")
+    gain = m.sub(m["noisy"], axis=0)
+    style = [("rnnoise", "RNNoise (baseline)", "#257de0", ""),
+             ("learned_gen_small", "Learned 29k, v1 data (1 recording/class)", "#f2a600", ""),
+             ("learned2_gen_small", "Learned 29k, v2 data (multi-source)", "#00b894", ""),
+             ("learned2_gen_large", "Learned 107k, v2 data", "#00b894", "//"),
+             ("learned2_moe_manager", "Learned MoE, v2 data, manager-routed", "#f47230", "")]
+    cls = [(2, "EMF*"), (3, "Keyboard"), (1, "Cabin"), (4, "Fan*")]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw={"width_ratios": [1.5, 1]})
+    x = np.arange(len(cls))
+    w = 0.84 / len(style)
+    for i, (meth, lab, c, h) in enumerate(style):
+        v = [gain.loc[k, meth] for k, _ in cls]
+        a.bar(x + (i - 2) * w, v, w * 0.92, color=c, hatch=h, edgecolor="white", lw=0.5, label=lab)
+    a.axhline(0, color=MUTED, lw=0.8)
+    a.set_xticks(x, [n for _, n in cls])
+    a.set_ylabel("SI-SDR gain over noisy (dB)")
+    a.set_title("(a) Unseen speakers and noise sources")
+    a.grid(axis="x", visible=False)
+    a.legend(frameon=False, fontsize=6.3, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
+    cm = np.loadtxt(cm_path, delimiter=",")
+    cm = cm / cm.sum(1, keepdims=True)
+    labs = ["Clean", "Plane", "EMF", "Keyb.", "Fan"]
+    b.imshow(cm, cmap="Blues", vmin=0, vmax=1)
+    for r in range(5):
+        for c in range(5):
+            b.text(c, r, f"{cm[r, c]:.0%}", ha="center", va="center", fontsize=6.5,
+                   color="white" if cm[r, c] > 0.55 else INK)
+    b.set_xticks(range(5), labs)
+    b.set_yticks(range(5), labs)
+    b.set_xlabel("Manager prediction")
+    b.set_ylabel("True class")
+    b.set_title("(b) Manager on the same audio")
+    b.grid(False)
+    for sp in b.spines.values():
+        sp.set_visible(False)
+    fig.text(0.01, -0.02, "* EMF and fan test noise is synthetic (held-out seeds); cabin = DEMAND car interior; keyboard = ESC-50.",
+             fontsize=6, color=MUTED)
+    fig.tight_layout()
+    _save(fig, "fig_data_diversity")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=DATA_ROOT)
@@ -317,4 +372,5 @@ if __name__ == "__main__":
     fig_ood()
     fig_classifiers()
     fig_learned()
+    fig_data_diversity()
     fig_emf_spectrogram(a.data_root)

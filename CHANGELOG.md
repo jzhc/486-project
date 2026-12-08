@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-07 (d) — Multi-source data (VCTK, ESC-50, DEMAND, synthetic) and a cross-source test
+AI-assisted (Claude Code). Motivation: every model so far saw one speaker and one ~5 min recording per noise, and was tested on later parts of the same recordings.
+
+- **Downloads** (`development/tools/data_prep/fetch_external.py`, into `$DATA_ROOT/external/`, gitignored, 4.7 GB incl. zips): VCTK 0.92 (30 speakers × 80 sentences, read out of the 11.7 GB zip with HTTP range requests), ESC-50, DEMAND 48 kHz TBUS/TCAR/OOFFICE/PCAFETER. New dependency `remotezip`.
+- **v2 data** (`development/learned/data_v2.py`): audiobook + VCTK speech; each noise class 50 % original recording / 50 % other source (DEMAND bus; ESC-50 typing; synthetic SMPS buzz; synthetic fan); augmentation with reverb, mic EQ tilt and noise speed change. Same number of sequences and updates as v1. Trainer flag `--data v2`; checkpoints `development/learned/checkpoints_v2/`.
+- **Cross-source test set** (`build_xsource_set`, `run_benchmark.py --set xsource`): unseen VCTK speakers + unseen noise sources (DEMAND car, ESC-50 fold 5, held-out synthetic seeds). Results `results/benchmark/test_xsource/`, `test_learned_v2/`.
+- **Results** (SI-SDR, mean −5…15 dB):
+  - v1 learned models collapse on new sources (EMF/keyboard/fan only +0.4…1.7 dB over the input; v1 MoE fan −4.3 dB *below* the input).
+  - v2 recovers +3.5…5.2 dB on those classes, costing 0.2–0.6 dB on the original-recording test.
+  - Manager accuracy on cross-source audio: 71 % (clean speech of new speakers 25 %). Its 100 % was a same-recording result.
+  - v2 specialists with oracle routing beat the v2 generalist on EMF/keyboard/fan by +0.3…0.7 dB, but not on cabin (−1.0); with the real manager the gain mostly disappears. The 107k generalist is the best learned model on new sources.
+  - RNNoise remains the most robust at −5/0 dB; learned v2 wins from 10 dB up; the DSP MoE is ≥ RNNoise in every cross-source class.
+- Figure `fig_data_diversity`; RESULTS.md section. Paper not updated yet (on hold per user).
+- Caveat: EMF and fan cross-source noise is synthetic.
+
 ## 2026-12-07 (c) — Learned experts: specialists vs generalists
 AI-assisted (Claude Code). Adds a learned version of the MoE, to test whether *learned* specialization helps and whether it is just more parameters.
 

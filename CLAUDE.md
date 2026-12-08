@@ -167,6 +167,7 @@ the audio exists only in the main checkout, not in git or worktrees.
 | `development/legacy/week4/extract_features.py` | 1 s chunks → 40×94 MFCCs (hop 512). Writes `X_features.npy`, `y_labels.npy`, `mfcc_stats.npz` (one **global scalar** mean/std, fit on all data incl. test), `class_map.txt`. |
 | `development/training/train_manager_split.py` | **Current** manager training: time-region split, random SNR/level augmentation. Results in `development/results/manager_split/`. |
 | `development/learned/` | Learned experts (2026-12-07 (c)): `bandgain.py` (32-band GRU band-gain model, STFT 960/480), `train_bandgain.py` (`--prepare` cache in `learned/_cache/`, gitignored; `--model gen_small|gen_large|spec_1..4`, equal 9k-update budget), `methods.py` + `run_benchmark.py` (registers `learned_*` methods into the shared harness). Checkpoints in `learned/checkpoints/`, results `results/learned/`, `results/benchmark/test_learned/`. |
+| `development/learned/data_v2.py`, `development/tools/data_prep/fetch_external.py` | v2 multi-source data (2026-12-07 (d)): VCTK/ESC-50/DEMAND in `$DATA_ROOT/external/` (gitignored, main checkout only) + synthetic EMF/fan + augmentation; `build_xsource_set` = cross-source test (unseen speakers/sources). `train_bandgain.py --data v2` → `learned/checkpoints_v2/`. |
 | `development/training/compare_classifiers.py` | Second-algorithm study: CNN vs logreg/SVM/RF/GBoost/MLP/ensemble on the same leak-free chunks (160 MFCC summary features). Writes `results/classifier_compare/` and `training/manager_alt.joblib` (selected: logreg). Feature cache in `results/classifier_compare/_cache/` (gitignored). |
 | `development/legacy/week4/training_manager.py` | (Superseded, leaky) Week-4 trainer of the ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
 | `development/training/manager_model.pth`, `mfcc_stats.npz`, `class_map.txt` | Committed checkpoint (`*_week4.*` = old checkpoint, used by `eval/manager_snr_curve.py`). Week-4 `X_features.npy` / `y_labels.npy` are in `development/legacy/week4/`. |
@@ -195,6 +196,8 @@ the audio exists only in the main checkout, not in git or worktrees.
   spectral inspection. Correct the claim.
 
 ## Known issues (2026-12-06)
+
+- **Manager does not transfer to new sources** (2026-12-07 (d)): 71 % chunk accuracy on the cross-source test (unseen VCTK speakers, DEMAND car, ESC-50 typing, synthetic EMF/fan); clean speech of new speakers only 25 %. It was trained on one speaker / one recording per class. Retraining it on the v2 data is the obvious next step.
 
 - Manager: retrained leak-free 2026-12-06 (`training/train_manager_split.py`,
   time-region split). Still one recording session per noise class, so it is

@@ -115,6 +115,7 @@ Run from the repo root, in this order. Each step writes CSV/JSON (+ config) unde
 | 7b. Classifier comparison (6 models) | `python development/training/compare_classifiers.py` | `development/results/classifier_compare/`, `development/training/manager_alt.joblib` |
 | 7c. Second-algorithm benchmarks | `python development/eval/sweep_specgate.py`, then `python development/eval/benchmark.py --split test --tag test_alg2 --methods moe_alt_fb specgate specgate_default` (and `--ood --tag test_ood_alg2 --methods moe_alt_fb specgate`) | `development/results/benchmark/{specgate_sweep,test_alg2,test_ood_alg2}/` |
 | 7d. Learned experts (specialists vs generalists) | `python development/learned/train_bandgain.py --prepare`, then `--model X` for X in `gen_small gen_large spec_1 spec_2 spec_3 spec_4` (independent; can run in parallel), then `python development/learned/run_benchmark.py --split test --tag test_learned` | `development/learned/checkpoints/`, `development/results/learned/`, `development/results/benchmark/test_learned/` |
+| 7e. Multi-source data + cross-source test | `python development/tools/data_prep/fetch_external.py` (downloads VCTK subset, ESC-50, DEMAND into `external/`, ~4.7 GB), `python development/learned/train_bandgain.py --prepare --data v2`, then `--data v2 --model X` for the six models, then `python development/learned/run_benchmark.py --set xsource --split test --tag test_xsource --methods ...` (see `config.json` in that folder) | `development/learned/checkpoints_v2/`, `development/results/learned/v2/`, `development/results/benchmark/{test_xsource,test_learned_v2}/` |
 | 8. Figures | `python development/eval/make_figures.py` | `deliverables/report/figures/` |
 | 9. Demo clips | `python development/eval/make_demo_clips.py` | `deliverables/demo/*.wav` |
 
@@ -151,7 +152,7 @@ development/
   cleaning/     cleaner.py (CLI, offline MoE), experts.py, streaming.py (causal MoE), live.py (mic demo)
   training/     train_manager_split.py, compare_classifiers.py, manager_model.pth, mfcc_stats.npz
   eval/         data.py, metrics.py, benchmark.py, sweeps, make_figures.py, make_demo_clips.py
-  learned/      band-gain GRU experts: bandgain.py, train_bandgain.py, methods.py, run_benchmark.py, checkpoints/
+  learned/      band-gain GRU experts: bandgain.py, train_bandgain.py, data_v2.py (multi-source data), methods.py, run_benchmark.py, checkpoints[_v2]/
   results/      benchmark/ (scores + configs, RESULTS.md), manager_split/, ood_real/
   tools/        ab_cmp.py (A/B player), convert_to_48k.py, build_live_package.py
   legacy/       Week-4 scripts and features, kept for reference (see legacy/README.md)

@@ -232,6 +232,67 @@ large generalist was still improving (val loss 0.0103 vs 0.0115 small) and might
 gain more with longer training; the learned models are offline (not streamed).
 Speed is not comparable to RNNoise here (batched PyTorch vs per-frame C calls).
 
+## Data diversity: one recording per class vs multi-source — `test_xsource/`, `test_learned_v2/`, `../learned/v2/`
+Question: v1 trains on ONE speaker and ONE ~5 min recording per noise and tests
+on a later part of the same recordings. Does that generalize, and does more
+varied (partly artificial) data help?
+
+v2 training data (`learned/data_v2.py`; same 1,200 sequences per class, same
+models and 9,000 updates; only the *variety* changes):
+* speech: audiobook + 22 VCTK speakers (48 kHz); 50/50
+* noise: 50 % the original recording, 50 % another source — plane: DEMAND bus
+  interior; keyboard: ESC-50 typing (folds 1–3); EMF and fan: physically
+  motivated synthetic noise (random buzz f0/harmonics/mains AM; blade-pass tones
+  + low-pass airflow)
+* augmentation (p = 0.5 each): room reverb (RT60 0.15–0.7 s), mic tilt EQ,
+  noise speed ±15 %
+
+**Cross-source test set** (`build_xsource_set`, 42 items × 30 s): 6 VCTK speakers
+never used in training; noise sources never used in training — DEMAND *car*
+interior, ESC-50 fold 5 typing, synthetic EMF/fan from held-out seeds.
+Caveat: EMF and fan test noise is synthetic (same generator family as training).
+
+SI-SDR (dB), mean over −5…15 dB:
+
+| Method | Std test EMF | Std Keyb | Std Plane | Std Fan | **X-src EMF\*** | **X-src Keyb** | **X-src Cabin** | **X-src Fan\*** |
+|---|---|---|---|---|---|---|---|---|
+| noisy | 5.01 | 5.01 | 5.00 | 5.02 | 5.00 | 5.12 | 5.00 | 4.99 |
+| RNNoise | 9.11 | 9.18 | 8.38 | 7.25 | 7.97 | **11.74** | 11.42 | 9.08 |
+| DSP MoE (`moe_manager_fb`) | **12.60** | 9.78 | 9.08 | 7.53 | 8.51 | **11.83** | **12.36** | 9.40 |
+| learned gen 29k, v1 data | 10.12 | 10.13 | 9.06 | 8.96 | 5.56 | 6.79 | 9.65 | 5.35 |
+| learned MoE, v1 data | 10.26 | 10.34 | 9.28 | 9.03 | 5.36 | 7.26 | 6.67 | **0.73** |
+| learned gen 29k, v2 data | 9.73 | 9.96 | 8.52 | 8.36 | 10.46 | 10.33 | 10.07 | 10.56 |
+| learned gen 107k, v2 data | 10.05 | 10.03 | 8.89 | 8.51 | **11.10** | 11.28 | 10.45 | **10.75** |
+| learned MoE, v2, oracle | — | — | — | — | 11.15 | 10.79 | 9.07 | 10.87 |
+| learned MoE, v2, manager | 10.22 | 9.85 | 9.02 | 8.78 | 10.03 | 10.79 | 9.05 | 10.57 |
+
+Findings:
+1. **v1 learned models do not generalize.** On unseen sources the v1 generalist
+   gains only +0.4…+1.7 dB over the input on EMF/keyboard/fan (vs +5 dB on the
+   same-recording test); the v1 MoE makes fan audio 4.3 dB *worse than the input*.
+   The same-recording test hid this completely.
+2. **Variety fixes most of it, at a small in-domain cost.** Same amount of data,
+   more variety: v2 generalist beats v1 on all 30 cross-source items for
+   EMF/keyboard/fan (+4.9, +3.5, +5.2 dB) and on 5/10 cabin items (+0.4 dB);
+   it gives up 0.2–0.6 dB on the original-recording test.
+3. **Manager 100 % does not transfer**: 71 % chunk accuracy on cross-source audio
+   (`../learned/v2/manager_confusion_xsource.csv`); new speakers' clean speech is
+   recognised as clean only 25 % of the time (35 % called EMF).
+4. **Specialists under diverse data:** with oracle routing v2 specialists beat
+   the v2 29k generalist on EMF (+0.69, 8/10 items), keyboard (+0.46, 8/10), fan
+   (+0.31, 9/10) — a *larger* edge than in v1 — but the cabin specialist loses
+   1.0 dB (trained on bus, tested on car: narrower training sources hurt a
+   specialist more). With the real manager most of that edge disappears; the
+   107k generalist is the best learned model on unseen sources.
+5. **RNNoise (trained on far more data) is the most robust at low SNR**: at −5 dB
+   on cross-source audio RNNoise 5.94 dB vs v2 learned 2.6–3.3 dB; learned v2 wins
+   from 10 dB up (15 dB: 18.2–18.9 vs 13.3). The DSP MoE (RNNoise + DSP + fallback)
+   is ≥ RNNoise in every cross-source class.
+
+Take-away: data variety mattered far more than model choice (specialist vs
+generalist, 29k vs 107k), and the manager — not the experts — is the bottleneck
+under domain shift.
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,

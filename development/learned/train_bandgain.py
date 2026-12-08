@@ -22,8 +22,10 @@ Every model sees the same per-class data; the generalists see all of it.
 Usage:
   python development/learned/train_bandgain.py --prepare          # build feature cache once
   python development/learned/train_bandgain.py --model spec_2     # train one model
-Writes development/learned/checkpoints/<model>.pt and
-development/results/learned/history_<model>.csv.
+  add --data v2 for the multi-source + augmented data (learned/data_v2.py);
+  same models, same number of sequences and updates, only the data differ.
+Writes development/learned/checkpoints[_v2]/<model>.pt and
+development/results/learned[/v2]/history_<model>.csv.
 """
 
 from __future__ import annotations
@@ -55,9 +57,14 @@ NOISE = {1: "sample data/plane_ambiance_48k.wav", 2: "training/emf_static/emf_ra
 SPEECH = "sample data/audiobook_48k.wav"
 NOISE_REGION = {"train": (0.0, 0.7), "val": (0.7, 0.8)}
 SPEECH_REGIONS = {"train": [(0.0, 2900.0), (12100.0, 17900.0)], "val": [(6000.0, 9000.0)]}
-CACHE = os.path.join(_HERE, "_cache")
-CKPT = os.path.join(_HERE, "checkpoints")
-RES = os.path.join(_ROOT, "results", "learned")
+DATA = "v1"
+
+
+def _dirs():
+    v2 = DATA == "v2"
+    return (os.path.join(_HERE, "_cache_v2" if v2 else "_cache"),
+            os.path.join(_HERE, "checkpoints_v2" if v2 else "checkpoints"),
+            os.path.join(_ROOT, "results", "learned", "v2") if v2 else os.path.join(_ROOT, "results", "learned"))
 MODELS = {"gen_small": (64, (1, 2, 3, 4)), "gen_large": (128, (1, 2, 3, 4)),
           **{f"spec_{k}": (64, (k,)) for k in (1, 2, 3, 4)}}
 
@@ -74,8 +81,17 @@ def _rms(x):
 
 def _make_seq(args):
     from learned.bandgain import features, ideal_gains, stft
-    root, split, cls, seed = args
+    root, split, cls, seed, data = args
     rng = np.random.default_rng(seed)
+    if data == "v2":
+        from learned.data_v2 import make_pair
+        s, n = make_pair(root, split, cls, SEQ_S, rng)
+        s = s * (10 ** (rng.uniform(-35, -15) / 20) / _rms(s))
+        n = n * (_rms(s) / (_rms(n) * 10 ** (rng.uniform(-5, 20) / 20)))
+        x = s + n
+        k = max(1.0, float(np.max(np.abs(x))) / 0.99)
+        Xc, Xn = stft(s / k), stft(x / k)
+        return features(Xn), ideal_gains(Xc, Xn), cls
     regs = SPEECH_REGIONS[split]
     lens = np.array([b - a - SEQ_S for a, b in regs])
     a, b = regs[rng.choice(len(regs), p=lens / lens.sum())]
@@ -93,9 +109,10 @@ def _make_seq(args):
 
 
 def prepare(root):
+    CACHE = _dirs()[0]
     os.makedirs(CACHE, exist_ok=True)
     for split, n in (("train", N_TRAIN), ("val", N_VAL)):
-        jobs = [(root, split, c, SEED * 1_000_003 + (split == "val") * 77_777 + c * 100_003 + i)
+        jobs = [(root, split, c, SEED * 1_000_003 + (split == "val") * 77_777 + c * 100_003 + i, DATA)
                 for c in (1, 2, 3, 4) for i in range(n)]
         with ProcessPoolExecutor(min(10, os.cpu_count() or 1)) as ex:
             out = list(ex.map(_make_seq, jobs, chunksize=16))
@@ -110,6 +127,7 @@ def train(name):
     from learned.bandgain import make_model
     torch.manual_seed(SEED)
     torch.set_num_threads(2)
+    CACHE, CKPT, RES = _dirs()
     hidden, classes = MODELS[name]
     tr, va = (np.load(os.path.join(CACHE, f"{s}.npz")) for s in ("train", "val"))
     mtr, mva = np.isin(tr["y"], classes), np.isin(va["y"], classes)
@@ -147,7 +165,7 @@ def train(name):
                 break
     os.makedirs(CKPT, exist_ok=True); os.makedirs(RES, exist_ok=True)
     torch.save({"state": best_state, "hidden": hidden, "classes": classes, "feat_mean": mu, "feat_std": sd,
-                "best_val_loss": best, "steps": STEPS, "n_train_seqs": int(len(Xtr))}, os.path.join(CKPT, f"{name}.pt"))
+                "best_val_loss": best, "steps": STEPS, "data": DATA, "n_train_seqs": int(len(Xtr))}, os.path.join(CKPT, f"{name}.pt"))
     pd.DataFrame(hist).to_csv(os.path.join(RES, f"history_{name}.csv"), index=False)
 
 
@@ -156,7 +174,9 @@ if __name__ == "__main__":
     ap.add_argument("--prepare", action="store_true")
     ap.add_argument("--model", choices=list(MODELS))
     ap.add_argument("--data-root", default=DATA_ROOT)
+    ap.add_argument("--data", default="v1", choices=["v1", "v2"])
     a = ap.parse_args()
+    DATA = a.data
     if a.prepare:
         prepare(a.data_root)
     if a.model:
