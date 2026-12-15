@@ -215,6 +215,7 @@ Audio lives only in `dataset/` (see section 3); the code finds it through
 - The v1 manager (default) fails on new speakers/devices (71 %); the v2
   manager (`MOE_MANAGER=v2`) reaches 91 % but its fallback catches little babble.
 - The streaming version reacts to a noise change after 1.0–1.5 s and starts
-  on the RNNoise fallback for the first second. Tested on files and timed
-  frame by frame, not yet with a real microphone in a noisy room.
+  on the RNNoise fallback for the first second. Live microphone mode works in
+  brief tests, but there was no time for a systematic evaluation in real noisy
+  rooms; all streaming numbers come from files, timed frame by frame.
 - Babble (other talkers) defeats both RNNoise and the MoE.
