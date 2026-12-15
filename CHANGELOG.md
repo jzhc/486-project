@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-14 (c) — Plane noise source found
+- The user found the plane ambiance video: "plane cabin ambience 5 mins inside a plane cabin with white noise and a view out of the window", YouTube channel Ambient Scenes (RVSRn5OWxzQ). The report, README and `dataset/README.md` now cite it instead of "source not recorded".
+
 ## 2026-12-14 (b) — Data sources named
 AI-assisted (Claude Code).
 

@@ -59,7 +59,7 @@ can change the samples slightly, so re-run scores may differ in the last decimal
 | Path | Content |
 |---|---|
 | `dataset/speech/audiobook_48k.wav` | clean speech: *The Great Gatsby* (F. Scott Fitzgerald, public-domain text), human-read audiobook by the YouTube channel Nolan Reads, <https://www.youtube.com/watch?v=W9U43te3ZFw>, ~5 h |
-| `dataset/noise/*.wav` | our 4 noise recordings: plane cabin (YouTube ambiance video; source not recorded), EMF/SMPS buzz, mechanical keyboard, fan hum (self-recorded), 5–7 min each |
+| `dataset/noise/*.wav` | our 4 noise recordings: plane cabin (YouTube, Ambient Scenes: <https://www.youtube.com/watch?v=RVSRn5OWxzQ>), EMF/SMPS buzz, mechanical keyboard, fan hum (self-recorded), 5–7 min each |
 | `dataset/real_world/*.wav` | two real noisy clips with no clean reference (driving, street interview) |
 | `dataset/external/` | VCTK subset, ESC-50, DEMAND, fetched by `python development/tools/data_prep/fetch_external.py` (~4.7 GB) |
 
