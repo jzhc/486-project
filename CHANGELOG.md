@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 (b) — Data sources named
+AI-assisted (Claude Code).
+
+- Audiobook identified by the user: "The Great Gatsby - Full Audiobook, Human Read", YouTube channel Nolan Reads (W9U43te3ZFw). The report, README and `dataset/README.md` now name it. The wording changed from "public-domain audiobook" to "public-domain *text*", because the recording itself belongs to the narrator.
+- Plane ambiance source: not recoverable from the files. Both mp3s were saved by a Firefox extension from YouTube audio streams with no title, URL or ID3 tags, so the report says the source was not recorded.
+- The audiobook is no longer meant for a shared-drive link. The README says to download it from YouTube and convert it. `tools/convert_to_48k.py` now takes input/output arguments; it reproduces `dataset/noise/plane_ambiance_48k.wav` bit-exactly from its mp3.
+
 ## 2026-12-14 — Version sync and submission package
 AI-assisted (Claude Code).
 
