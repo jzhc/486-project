@@ -5,13 +5,15 @@ not in git (`*.wav`, `*.mp3` and `dataset/external/` are ignored); this folder's
 `MANIFEST.csv` lists every file with its size, duration and a SHA-256 prefix so
 you can check a download.
 
-Download: **TODO, shared-drive link** (the full folder is ~7 GB; the files
-marked *core* are ~0.3 GB without the audiobook).
+Download: the submission zip holds every *core* file except the audiobook
+(~0.3 GB). The audiobook is not redistributed; get it from the YouTube link in
+the table and convert it with `development/tools/convert_to_48k.py` (main
+README, section 3). `external/` comes from `fetch_external.py`.
 
 | Path | Role | Duration | Source |
 |---|---|---|---|
-| `speech/audiobook_48k.wav` | clean speech, one narrator (*core*, 1.7 GB) | 298 min | public-domain audiobook (mp3 in `original_sources/`) |
-| `noise/plane_ambiance_48k.wav` | plane-cabin noise (*core*) | 5.0 min | YouTube ambiance video (mp3 in `original_sources/`) |
+| `speech/audiobook_48k.wav` | clean speech, one narrator (*core*, 1.7 GB) | 298 min | *The Great Gatsby* audiobook (public-domain text), read by YouTube channel Nolan Reads: <https://www.youtube.com/watch?v=W9U43te3ZFw> (mp3 in `original_sources/`) |
+| `noise/plane_ambiance_48k.wav` | plane-cabin noise (*core*) | 5.0 min | YouTube ambiance video, source not recorded (mp3 in `original_sources/`) |
 | `noise/emf_raw_48k.wav` | EMF / switch-mode power-supply buzz (*core*) | 7.3 min | self-recorded |
 | `noise/keyboard_raw_48k.wav` | mechanical keyboard (*core*) | 5.5 min | self-recorded |
 | `noise/fan_48k.wav` | fan hum (*core*) | 5.0 min | self-recorded |

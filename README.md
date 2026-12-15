@@ -49,12 +49,17 @@ pip install -r requirements.txt
 All audio lives in **`dataset/`** (48 kHz mono WAV). Audio is not in git; see
 [`dataset/README.md`](dataset/README.md) for every file, its source, licence,
 duration and the split definitions, and `dataset/MANIFEST.csv` for sizes and
-checksums. Download link: **TODO (shared drive)**.
+checksums. Our own recordings and the real-world clips are in the submission
+zip. The audiobook (1.7 GB, someone else's recording) is not redistributed:
+download the audio of <https://www.youtube.com/watch?v=W9U43te3ZFw> and run
+`python development/tools/convert_to_48k.py audiobook.mp3 dataset/speech/audiobook_48k.wav`
+(expected length 17901.5 s, see `MANIFEST.csv`). A different download/decoder
+can change the samples slightly, so re-run scores may differ in the last decimals.
 
 | Path | Content |
 |---|---|
-| `dataset/speech/audiobook_48k.wav` | clean speech, public-domain audiobook, ~5 h |
-| `dataset/noise/*.wav` | our 4 noise recordings: plane cabin (YouTube), EMF/SMPS buzz, mechanical keyboard, fan hum (self-recorded), 5–7 min each |
+| `dataset/speech/audiobook_48k.wav` | clean speech: *The Great Gatsby* (F. Scott Fitzgerald, public-domain text), human-read audiobook by the YouTube channel Nolan Reads, <https://www.youtube.com/watch?v=W9U43te3ZFw>, ~5 h |
+| `dataset/noise/*.wav` | our 4 noise recordings: plane cabin (YouTube ambiance video; source not recorded), EMF/SMPS buzz, mechanical keyboard, fan hum (self-recorded), 5–7 min each |
 | `dataset/real_world/*.wav` | two real noisy clips with no clean reference (driving, street interview) |
 | `dataset/external/` | VCTK subset, ESC-50, DEMAND, fetched by `python development/tools/data_prep/fetch_external.py` (~4.7 GB) |
 
@@ -83,7 +88,7 @@ or pass `--data-root`. File locations are defined once, in `development/paths.py
 `--with-audiobook`; get it from the download link above. The public data in `dataset/external/`
 is re-downloaded with `fetch_external.py`. Paths inside the zip match this repo, so the code
 runs as soon as it is unzipped. The script first prints a checklist: missing PDF or screenshots,
-and TODO markers left in the report or READMEs.
+and placeholder markers left in the report or READMEs.
 
 ## 4. Denoise a file (CLI)
 
