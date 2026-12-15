@@ -1,0 +1,22 @@
+{
+  "val_acc": 0.946,
+  "test_acc": 0.9984848484848485,
+  "test_acc_per_class": {
+    "clean_speech": 1.0,
+    "plane_ambiance": 1.0,
+    "emf_static": 1.0,
+    "keyboard_clicks": 0.9936507936507937,
+    "fan_hum": 1.0
+  },
+  "n_test_chunks": 1320,
+  "mfcc_mean": -3.22188138961792,
+  "mfcc_std": 56.733642579125,
+  "xsource_acc": 0.9055555555555556,
+  "xsource_acc_per_class": {
+    "clean_speech": 0.9166666666666666,
+    "plane_ambiance": 0.8633333333333333,
+    "emf_static": 0.9966666666666667,
+    "keyboard_clicks": 0.76,
+    "fan_hum": 1.0
+  }
+}

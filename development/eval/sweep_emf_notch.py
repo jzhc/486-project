@@ -20,11 +20,10 @@ import numpy as np
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
-# raw audio (WAVs, gitignored) lives under the repo root, one level above development/
-DATA_ROOT = os.environ.get("MOE_DATA_ROOT", os.path.dirname(_ROOT))
 for p in (_ROOT, _HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
+from paths import DATA_ROOT  # noqa: E402
 
 from data import build_set  # noqa: E402
 

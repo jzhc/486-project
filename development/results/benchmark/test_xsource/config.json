@@ -1,0 +1,28 @@
+{
+  "methods": [
+    "noisy",
+    "rnnoise",
+    "moe_manager_fb",
+    "learned_gen_small",
+    "learned_gen_large",
+    "learned_moe_oracle",
+    "learned_moe_manager",
+    "learned2_gen_small",
+    "learned2_gen_large",
+    "learned2_moe_oracle",
+    "learned2_moe_manager",
+    "learned_spec_1",
+    "learned_spec_2",
+    "learned_spec_3",
+    "learned_spec_4",
+    "learned2_spec_1",
+    "learned2_spec_2",
+    "learned2_spec_3",
+    "learned2_spec_4"
+  ],
+  "split": "test",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": "learned.methods",
+  "ood": false
+}

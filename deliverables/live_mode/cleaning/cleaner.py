@@ -38,7 +38,7 @@ from pyrnnoise import RNNoise
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Manager CNN Architecture (matches training/training_manager.py)
+# Manager CNN architecture (single definition; training/train_manager_split.py imports it)
 # ─────────────────────────────────────────────────────────────────────────────
 class ManagerCNN(nn.Module):
     """Lightweight CNN noise classifier."""
@@ -79,8 +79,13 @@ CHUNK_SAMPLES  = int(CHUNK_SECONDS * SAMPLE_RATE)  # 48,000 samples = 100 frames
 N_MFCC         = 40
 HOP_LENGTH     = 512
 
-MODEL_PATH = os.path.join(_ROOT, "training", "manager_model.pth")
-STATS_PATH = os.path.join(_ROOT, "training", "mfcc_stats.npz")
+# MOE_MANAGER=v2 selects the manager trained on multi-source data
+# (training/train_manager_split.py --data v2) and its own fallback threshold.
+MANAGER = os.environ.get("MOE_MANAGER", "v1")
+assert MANAGER in ("v1", "v2"), MANAGER
+_SFX = "_v2" if MANAGER == "v2" else ""
+MODEL_PATH = os.path.join(_ROOT, "training", f"manager_model{_SFX}.pth")
+STATS_PATH = os.path.join(_ROOT, "training", f"mfcc_stats{_SFX}.npz")
 CMAP_PATH  = os.path.join(_ROOT, "training", "class_map.txt")
 
 
@@ -110,14 +115,21 @@ def _load_manager(model_path: str, stats_path: str, device: torch.device):
 
 
 
-def _classify_chunk(chunk, model, mfcc_mean, mfcc_std, device) -> np.ndarray:
-    """MFCC (40 x 94) of one 1 s chunk -> softmax class probabilities."""
+def mfcc_features(chunk: np.ndarray) -> np.ndarray:
+    """The manager's input: 40 x 94 MFCCs (hop 512) of one 1 s chunk, padded or
+    cut to exactly 1 s. The single definition used for training, evaluation and
+    inference."""
     if len(chunk) < CHUNK_SAMPLES:
         chunk = np.pad(chunk, (0, CHUNK_SAMPLES - len(chunk)))
     else:
         chunk = chunk[:CHUNK_SAMPLES]
-    mfcc = librosa.feature.mfcc(y=chunk, sr=SAMPLE_RATE, n_mfcc=N_MFCC, hop_length=HOP_LENGTH)
-    mfcc = np.pad(mfcc, ((0, 0), (0, max(0, 94 - mfcc.shape[1]))))[:, :94]
+    m = librosa.feature.mfcc(y=chunk, sr=SAMPLE_RATE, n_mfcc=N_MFCC, hop_length=HOP_LENGTH)
+    return np.pad(m, ((0, 0), (0, max(0, 94 - m.shape[1]))))[:, :94].astype(np.float32)
+
+
+def _classify_chunk(chunk, model, mfcc_mean, mfcc_std, device) -> np.ndarray:
+    """MFCC (40 x 94) of one 1 s chunk -> softmax class probabilities."""
+    mfcc = mfcc_features(chunk)
     x = torch.tensor((mfcc - mfcc_mean) / mfcc_std, dtype=torch.float32)[None, None].to(device)
     with torch.no_grad():
         return torch.softmax(model(x)[0], 0).cpu().numpy()
@@ -139,7 +151,11 @@ def classify_chunks(audio: np.ndarray, device=None) -> np.ndarray:
 # manager should defer to the generalist. Threshold chosen on validation by
 # eval/tune_fallback.py.
 FALLBACK_LABEL = -1
-FALLBACK_CONF = 0.90
+# Rule (eval/tune_fallback.py, validation only): largest threshold that sends
+# <= 1 % of in-distribution validation chunks to the fallback. v1: 0.90. v2 is
+# trained and validated on harder, more varied audio, so it is less confident
+# everywhere and the same rule gives 0.45 (results/manager_split_v2/fallback_sweep.csv).
+FALLBACK_CONF = 0.45 if MANAGER == "v2" else 0.90
 
 
 def dry_share(snr_est_db, beta_max=0.1, lo_db=-3.0, hi_db=3.0):

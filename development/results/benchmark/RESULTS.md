@@ -5,7 +5,8 @@ text). Noise: last 20% of each noise recording. SNR -5/0/5/10/15 dB, 2 reps
 each, plus 2 clean-only items and 2 "switching" items (noise class changes
 every 5 s, 5 dB). Seed 0.
 
-**Current numbers: `test_v3/`** (pipeline v3 = retrained manager + confidence
+**Current numbers: `test_v4/`** (identical to `test_v3/` for every method except
+`moe_stream`, whose EMF-filter update bug was fixed 2026-12-07; pipeline v3 = retrained manager + confidence
 fallback + SNR-adaptive dry mix + adaptive EMF comb; see CHANGELOG 2026-12-06 (d)).
 Earlier runs are kept for the before/after story: `test_final/` (Week-4
 manager), `test_final_manager_v2/` (v2: retrained manager, fixed 840 Hz comb,
@@ -14,7 +15,7 @@ no dry mix).
 The retrained manager routes every test chunk the same as oracle labels, so
 `moe_manager_fb` = `moe_oracle` on every item.
 
-## Mean over SNRs, test split (`test_v3/scores.csv`)
+## Mean over SNRs, test split (`test_v4/scores.csv`)
 
 Columns: `rnnoise` baseline; `rnnoise_dry` = RNNoise + the same SNR-adaptive
 dry mix as the MoE (a fairer baseline: everything except routing and expert
@@ -25,9 +26,9 @@ version (`cleaning/streaming.py`).
 
 | class | metric | noisy | RNNoise | RNNoise+dry | Week-4 MoE | blind EMF | MoE no-dry | **MoE** | MoE stream |
 |---|---|---|---|---|---|---|---|---|---|
-| EMF | SI-SDR dB | 5.01 | 9.11 | 9.41 | 9.84 | 12.60 | 12.07 | **12.60** | 11.68 |
-| EMF | PESQ-WB | 1.52 | 2.15 | 2.14 | 2.43 | 2.66 | 2.58 | **2.66** | 2.55 |
-| EMF | STOI | 0.936 | 0.943 | 0.945 | 0.957 | 0.972 | 0.970 | **0.972** | 0.968 |
+| EMF | SI-SDR dB | 5.01 | 9.11 | 9.41 | 9.84 | 12.60 | 12.07 | **12.60** | 11.93 |
+| EMF | PESQ-WB | 1.52 | 2.15 | 2.14 | 2.43 | 2.66 | 2.58 | **2.66** | 2.57 |
+| EMF | STOI | 0.936 | 0.943 | 0.945 | 0.957 | 0.972 | 0.970 | **0.972** | 0.969 |
 | keyboard | SI-SDR dB | 5.01 | 9.18 | 9.53 | 8.03 | 10.18 | 9.78 | **9.78** | 9.92 |
 | keyboard | PESQ-WB | 1.29 | 2.03 | 2.00 | 1.98 | 1.98 | 2.05 | **2.05** | 2.05 |
 | keyboard | STOI | 0.811 | 0.928 | 0.927 | 0.918 | 0.925 | 0.929 | **0.929** | 0.930 |
@@ -38,15 +39,15 @@ version (`cleaning/streaming.py`).
 | fan | PESQ-WB | 1.21 | 1.81 | 1.81 | 1.78 | 1.81 | 1.81 | **1.81** | 1.81 |
 | fan | STOI | 0.767 | 0.849 | 0.850 | 0.847 | 0.850 | 0.849 | **0.850** | 0.851 |
 | clean only | PESQ-WB | 4.64 | 3.81 | 4.17 | 4.64 | 4.17 | 4.64 | **4.64** | 4.52 |
-| switching | SI-SDR dB | 5.63 | 9.86 | 10.11 | 2.84 | 10.81 | 10.81 | **11.01** | 10.28 |
-| switching | PESQ-WB | 1.45 | 2.20 | 2.28 | 2.23 | 2.38 | 2.38 | **2.45** | 2.32 |
+| switching | SI-SDR dB | 5.63 | 9.86 | 10.11 | 2.84 | 10.81 | 10.81 | **11.01** | 10.30 |
+| switching | PESQ-WB | 1.45 | 2.20 | 2.28 | 2.23 | 2.38 | 2.38 | **2.45** | 2.33 |
 | switching | STOI | 0.916 | 0.953 | 0.954 | 0.885 | 0.955 | 0.957 | **0.957** | 0.955 |
 
 v2 -> v3 (MoE, mean): EMF 12.02 -> 12.60 dB / 2.59 -> 2.66 PESQ; plane
 8.76 -> 9.08 / 2.35 -> 2.45; fan 7.25 -> 7.53 dB; switching 10.82 -> 11.01 /
 2.37 -> 2.45. Keyboard and clean speech unchanged.
 
-## MoE minus RNNoise, per SNR (test_v3)
+## MoE minus RNNoise, per SNR (test_v4)
 
 SI-SDR dB:
 
@@ -111,6 +112,245 @@ Robustness test: test-split EMF noise frequency-shifted x0.8 and x1.15
   and +-0.02 PESQ on plane/fan; not worth the complexity.
 * RNNoise run twice (cascade): plane -2.6 dB, fan -2.9 dB. Rejected.
 
+## Second algorithm 1: manager classifier comparison — `../classifier_compare/`
+
+`training/compare_classifiers.py`. Same leak-free train/val chunks as the CNN
+(15,000 / 2,500, seeds 42/43); same 1,320 test chunks; same SNR stress chunks.
+The CNN sees the full 40x94 MFCC matrix; the other models see 160 summary
+features (mean/std over time of the 40 MFCCs and of their first difference).
+Hyperparameters chosen on validation. "Unseen noise flagged" = share of
+pink/babble validation chunks below each model's own fallback threshold
+(largest threshold with <= 1 % in-distribution fallback). Latency: one chunk,
+one thread, MFCC extraction (1.4 ms, shared) excluded.
+
+| model | val acc | test acc | stress acc -10..20 dB | stress acc 25..40 dB | pink flagged | babble flagged | size | ms/chunk |
+|---|---|---|---|---|---|---|---|---|
+| **CNN (deployed)** | **99.68 %** | 100 % | **99.8 %** | 42.9 % | 95 % | **39 %** | 32,485 params | 0.39 |
+| logistic regression | 99.56 % | 100 % | 99.6 % | 41.1 % | 81 % | 16 % | **805 params** | **0.11** |
+| RBF SVM | 99.60 % | 100 % | 99.5 % | **47.4 %** | 61 % | 14 % | 355,880 (SVs) | 0.25 |
+| random forest | 99.16 % | 99.92 % | 98.7 % | 31.8 % | **98 %** | 4 % | 287,982 nodes | 25.5 |
+| gradient boosting | 99.36 % | 99.92 % | 99.1 % | 33.6 % | 84 % | 12 % | 46,435 nodes | 2.3 |
+| MLP (128, 64) | 99.44 % | 100 % | 99.6 % | 44.6 % | 69 % | 15 % | 29,189 params | 0.12 |
+| soft-vote ensemble (RF+GB+MLP) | 99.44 % | 100 % | 99.6 % | 37.1 % | 90 % | 16 % | mixed | 10.3 |
+
+* Inside the training SNR range every model is >= 98.7 % accurate: the five
+  classes are easy to separate from MFCC statistics. A 805-parameter linear
+  model is within 0.12 % of the CNN.
+* The CNN's real advantage is **knowing when it does not know**: at a
+  threshold with the same 1 % in-distribution cost it flags 39 % of babble
+  chunks (next best 16 %) and 95 % of pink noise. That matters because the
+  fallback is what protects unseen noise (see unseen-noise table).
+* Above 20 dB SNR every model degrades the same way (noise becomes inaudible;
+  errors go to clean_speech).
+
+**End to end** (`test_alg2/`, `test_ood_alg2/`): MoE routed by the logistic
+regression (pre-set rule: best validation accuracy, ties -> fastest), with its
+own threshold (0.7). Known noise: identical to the CNN-routed MoE in every
+class (EMF 12.60 dB / 2.665, keyboard 9.78 / 2.049, plane 9.08 / 2.449, fan
+7.53 / 1.808, switching 11.01 / 2.447); clean speech PESQ 4.636 vs 4.644 (one
+chunk routed differently). Unseen pink: 11.07 dB / 1.995 (CNN 11.06 / 1.982).
+Babble: 0.97 dB / 1.247 (CNN 1.14 / 1.246).
+Conclusion: for this task the classifier choice barely changes denoising; the
+CNN is kept for its better out-of-distribution detection and because it is
+still tiny (0.4 ms per second of audio).
+
+## Second algorithm 2: classical spectral gating — `specgate_sweep/`, `test_alg2/`
+
+Spectral gating (noisereduce, used on its own instead of RNNoise). At library
+defaults it destroys speech (test EMF SI-SDR 3.05 dB, below the 5.0 dB input),
+so it was tuned on validation (`eval/sweep_specgate.py`; grid stationary x
+prop_decrease 0.25-1.0; rule max PESQ): stationary, prop_decrease 0.75.
+
+| class | noisy | spectral gating (tuned) | RNNoise | **MoE** |
+|---|---|---|---|---|
+| EMF | 5.01 / 1.52 | 5.57 / 1.81 | 9.11 / 2.15 | **12.60 / 2.66** |
+| keyboard | 5.01 / 1.29 | 4.34 / 1.40 | 9.18 / 2.03 | **9.78 / 2.05** |
+| plane | 5.00 / 1.67 | 5.12 / 1.91 | 8.38 / 2.32 | **9.08 / 2.45** |
+| fan | 5.02 / 1.21 | 3.98 / 1.38 | 7.25 / 1.81 | **7.53 / 1.81** |
+| switching | 5.63 / 1.45 | 6.77 / 1.66 | 9.86 / 2.20 | **11.01 / 2.45** |
+| clean (PESQ) | 4.64 | 4.17 | 3.81 | **4.64** |
+| babble (unseen) | 4.97 / 1.23 | **4.48 / 1.35** | -0.66 / 1.22 | 1.14 / 1.25 |
+
+(SI-SDR dB / PESQ-WB, test means.) The classical method improves PESQ over the
+input but lags RNNoise by 0.3-0.6 PESQ and 3-5 dB SI-SDR. Its one win is babble, where it
+does the least damage (it barely changes the signal).
+
+DeepFilterNet (a stronger neural 48 kHz denoiser) was planned as a third
+baseline but could not be installed: no prebuilt package for this platform and
+Python version, and building it needs a Rust toolchain.
+
+## Learned experts: specialists vs generalists — `test_learned/`, `../learned/`
+Question: if the experts are *learned* instead of DSP, does a routed set of
+specialists beat one generalist, and is that just because it has more parameters?
+
+Model (`learned/bandgain.py`): RNNoise-style band-gain GRU. STFT 960/480
+(sqrt-Hann), 32 mel bands, log band energy in, 32 gains out
+(Linear+tanh → GRU → Linear+sigmoid), gains interpolated back to 481 bins.
+Target: ideal band gain sqrt(E_clean/E_noisy), loss MSE on sqrt(gain).
+Data: 2 s mixtures from the *train* time regions (1200 per noise class), val from
+the manager-val regions; SNR U(−5, 20) dB. Every model gets the same 9,000
+Adam updates (batch 32) and keeps its best-validation checkpoint
+(`learned/train_bandgain.py`, seed 7).
+
+| Model | Params | Trained on |
+|---|---|---|
+| `gen_small` | 29,152 | all 4 noises (4,800 seqs) |
+| `gen_large` | 107,424 | all 4 noises (3.7× params; ≈ 4 specialists' 117k) |
+| `spec_k` (×4) | 29,152 each | noise k only (1,200 seqs) |
+
+Learned MoE: specialists chosen per 1 s chunk by the manager (`learned_moe_manager`)
+or by ground truth (`learned_moe_oracle`, identical here: manager accuracy ≈ 100 %);
+clean chunks pass through; low-confidence chunks go to `gen_small`; 10 ms crossfades.
+
+Test set, mean over −5…15 dB (SI-SDR dB / PESQ-WB):
+
+| Class | RNNoise | DSP MoE (ours) | gen_small | gen_large | learned MoE |
+|---|---|---|---|---|---|
+| EMF | 9.11 / 2.15 | **12.60 / 2.66** | 10.12 / 2.55 | 10.14 / 2.54 | 10.26 / 2.56 |
+| Keyboard | 9.18 / 2.03 | 9.78 / 2.05 | 10.13 / 2.01 | 10.33 / **2.14** | **10.34** / 2.12 |
+| Plane | 8.38 / 2.32 | 9.08 / 2.45 | 9.06 / 2.39 | 9.15 / 2.44 | **9.28 / 2.47** |
+| Fan | 7.25 / 1.81 | 7.53 / 1.81 | 8.96 / 1.91 | **9.06** / 1.94 | 9.03 / **1.95** |
+| Switching | 9.86 / 2.20 | **11.01 / 2.45** | 10.37 / 2.33 | 10.27 / 2.32 | 10.21 / 2.35 |
+| Clean only (PESQ) | 3.81 | 4.64 | 4.54 | 4.54 | 4.64 |
+
+Paired per item (learned MoE minus …, SI-SDR):
+* vs `gen_small` (same size per expert): wins 37/40 single-noise items, but only
+  +0.08 (fan) to +0.22 dB (plane); loses on both switching items (−0.16 dB).
+* vs `gen_large` (similar total params): +0.12 EMF, +0.12 plane, ≈0 keyboard
+  and fan. **Most of the specialists' edge is matched by one bigger generalist.**
+* vs RNNoise: +0.9…+1.8 dB mean, but by SNR the learned models *lose* at
+  −5 and 0 dB (learned MoE 2.03 / 5.49 vs RNNoise 2.24 / 5.83) and win clearly
+  at 10–15 dB (13.81 / 18.03 vs 11.88 / 13.38). The DSP MoE is best at low SNR.
+
+Specialization matrix (`../learned/specialization_matrix.csv`, specialist k on
+noise j minus `gen_small`, dB): diagonal +0.1…+0.2; off-diagonal −1.1…−11.7
+(fan expert on EMF −11.7). Specialists are genuinely specialized: wrong routing
+is costly, which is why the manager and its fallback matter.
+
+Caveats: one speaker, one recording per noise; equal update budget means the
+large generalist was still improving (val loss 0.0103 vs 0.0115 small) and might
+gain more with longer training; the learned models are offline (not streamed).
+Speed is not comparable to RNNoise here (batched PyTorch vs per-frame C calls).
+
+## Data diversity: one recording per class vs multi-source — `test_xsource/`, `test_learned_v2/`, `../learned/v2/`
+Question: v1 trains on ONE speaker and ONE ~5 min recording per noise and tests
+on a later part of the same recordings. Does that generalize, and does more
+varied (partly artificial) data help?
+
+v2 training data (`learned/data_v2.py`; same 1,200 sequences per class, same
+models and 9,000 updates; only the *variety* changes):
+* speech: audiobook + 22 VCTK speakers (48 kHz); 50/50
+* noise: 50 % the original recording, 50 % another source — plane: DEMAND bus
+  interior; keyboard: ESC-50 typing (folds 1–3); EMF and fan: physically
+  motivated synthetic noise (random buzz f0/harmonics/mains AM; blade-pass tones
+  + low-pass airflow)
+* augmentation (p = 0.5 each): room reverb (RT60 0.15–0.7 s), mic tilt EQ,
+  noise speed ±15 %
+
+**Cross-source test set** (`build_xsource_set`, 42 items × 30 s): 6 VCTK speakers
+never used in training; noise sources never used in training — DEMAND *car*
+interior, ESC-50 fold 5 typing, synthetic EMF/fan from held-out seeds.
+Caveat: EMF and fan test noise is synthetic (same generator family as training).
+
+SI-SDR (dB), mean over −5…15 dB:
+
+| Method | Std test EMF | Std Keyb | Std Plane | Std Fan | **X-src EMF\*** | **X-src Keyb** | **X-src Cabin** | **X-src Fan\*** |
+|---|---|---|---|---|---|---|---|---|
+| noisy | 5.01 | 5.01 | 5.00 | 5.02 | 5.00 | 5.12 | 5.00 | 4.99 |
+| RNNoise | 9.11 | 9.18 | 8.38 | 7.25 | 7.97 | **11.74** | 11.42 | 9.08 |
+| DSP MoE (`moe_manager_fb`) | **12.60** | 9.78 | 9.08 | 7.53 | 8.51 | **11.83** | **12.36** | 9.40 |
+| learned gen 29k, v1 data | 10.12 | 10.13 | 9.06 | 8.96 | 5.56 | 6.79 | 9.65 | 5.35 |
+| learned MoE, v1 data | 10.26 | 10.34 | 9.28 | 9.03 | 5.36 | 7.26 | 6.67 | **0.73** |
+| learned gen 29k, v2 data | 9.73 | 9.96 | 8.52 | 8.36 | 10.46 | 10.33 | 10.07 | 10.56 |
+| learned gen 107k, v2 data | 10.05 | 10.03 | 8.89 | 8.51 | **11.10** | 11.28 | 10.45 | **10.75** |
+| learned MoE, v2, oracle | — | — | — | — | 11.15 | 10.79 | 9.07 | 10.87 |
+| learned MoE, v2, manager | 10.22 | 9.85 | 9.02 | 8.78 | 10.03 | 10.79 | 9.05 | 10.57 |
+
+Findings:
+1. **v1 learned models do not generalize.** On unseen sources the v1 generalist
+   gains only +0.4…+1.7 dB over the input on EMF/keyboard/fan (vs +5 dB on the
+   same-recording test); the v1 MoE makes fan audio 4.3 dB *worse than the input*.
+   The same-recording test hid this completely.
+2. **Variety fixes most of it, at a small in-domain cost.** Same amount of data,
+   more variety: v2 generalist beats v1 on all 30 cross-source items for
+   EMF/keyboard/fan (+4.9, +3.5, +5.2 dB) and on 5/10 cabin items (+0.4 dB);
+   it gives up 0.2–0.6 dB on the original-recording test.
+3. **Manager 100 % does not transfer**: 71 % chunk accuracy on cross-source audio
+   (`../learned/v2/manager_confusion_xsource.csv`); new speakers' clean speech is
+   recognised as clean only 25 % of the time (35 % called EMF).
+4. **Specialists under diverse data:** with oracle routing v2 specialists beat
+   the v2 29k generalist on EMF (+0.69, 8/10 items), keyboard (+0.46, 8/10), fan
+   (+0.31, 9/10) — a *larger* edge than in v1 — but the cabin specialist loses
+   1.0 dB (trained on bus, tested on car: narrower training sources hurt a
+   specialist more). With the real manager most of that edge disappears; the
+   107k generalist is the best learned model on unseen sources.
+5. **RNNoise (trained on far more data) is the most robust at low SNR**: at −5 dB
+   on cross-source audio RNNoise 5.94 dB vs v2 learned 2.6–3.3 dB; learned v2 wins
+   from 10 dB up (15 dB: 18.2–18.9 vs 13.3). The DSP MoE (RNNoise + DSP + fallback)
+   is ≥ RNNoise in every cross-source class.
+
+Take-away: data variety mattered far more than model choice (specialist vs
+generalist, 29k vs 107k), and the manager — not the experts — is the bottleneck
+under domain shift.
+
+### Manager retrained on v2 data — `../manager_split_v2/`, `test_xsource_mgr2/`, `test_mgr2/`, `test_ood_mgr2/`
+Same CNN, chunk counts and schedule (`train_manager_split.py --data v2`); saved
+as `training/manager_model_v2.pth` (v1 untouched); select with `MOE_MANAGER=v2`.
+
+| Manager | Val acc | Std test acc | Cross-source acc (clean / plane / EMF\* / keyb / fan\*) |
+|---|---|---|---|
+| v1 | 99.7 % (same recordings) | 100 % | 71 % (25 / 65 / 59 / 83 / 86 %) |
+| v2 | 94.6 % (varied val) | 99.8 % | **90.6 %** (92 / 86 / 100 / 76 / 100 %) |
+
+Fallback threshold: the same rule as v1 (largest threshold with ≤ 1 % fallback
+on in-distribution *validation* chunks) gives **0.45** for v2 (v1: 0.90); v2 is
+trained on harder audio and is less confident everywhere. At 0.90 the v2
+manager sent 13 % of in-distribution chunks to RNNoise and lowered clean-speech
+SI-SDR on the standard test (151.6 → 31.3 dB; PESQ 4.64 → 4.60) — that run was
+replaced. Cost of 0.45: it catches only 7 % of validation babble (v1: 39 % at 0.90 on the
+same sweep), so the unseen-noise safety net is weaker.
+
+DSP MoE (`moe_manager_fb`) by manager, SI-SDR / PESQ:
+
+| Test set | Class | RNNoise | v1 manager | v2 manager |
+|---|---|---|---|---|
+| Cross-source | EMF\* | 7.97 / 1.82 | 8.51 / 1.82 | **11.24 / 2.02** |
+| | Keyboard | 11.74 / 2.17 | 11.83 / 2.13 | **12.50 / 2.13** |
+| | Cabin | 11.42 / 2.72 | 12.36 / 3.07 | **13.12 / 3.17** |
+| | Fan\* | 9.08 / 1.78 | 9.40 / 1.58 | 9.41 / 1.58 |
+| | Clean (PESQ) | 2.59 | 3.13 | **4.24** |
+| Standard | all classes | — | identical to v1 (EMF 12.60, switching 11.01, clean 151.6 dB) | identical |
+| Unseen noise | babble / pink | −0.66 / 10.74 | 1.14 / 11.06 | 0.67 / 11.06 |
+
+With the v2 manager the DSP MoE beats RNNoise in every cross-source class
+(+3.3 EMF, +0.8 keyboard, +1.7 cabin, +0.3 fan dB) without losing anything on
+the original test. The learned v2 MoE with the v2 manager reaches its oracle on
+EMF (11.16) and fan (10.87); cabin stays low (8.50) because of the bus-trained
+cabin specialist. Fan PESQ 1.58 < RNNoise 1.78 is unchanged by the manager (fan
+expert = RNNoise + dry mix; the dry mix keeps more fan noise).
+
+### Would more data help? Data-scaling curve — `../learned/data_scaling.csv`, `test_xsource_scaling/`, `test_scaling/`
+29k learned generalist retrained on v2 data with only a share f of the external
+*training* sources (`MOE_V2_FRAC`; VCTK speakers, ESC-50 clips, DEMAND channels,
+pool of synthetic devices); always 4,800 sequences, 9,000 updates; f = 0 is v1.
+
+| f | 0 % | 10 % | 25 % | 50 % | 100 % |
+|---|---|---|---|---|---|
+| sources (speakers / ESC clips / bus channels / synth devices) | 0 | 3 / 3 / 2 / 20 | 6 / 6 / 4 / 50 | 11 / 12 / 8 / 100 | 22 / 24 / 16 / ∞ |
+| Cross-source mean SI-SDR | 6.84 | 10.05 | 10.18 | 10.22 | 10.36 |
+| Cross-source keyboard | 6.79 | 9.15 | 9.64 | 10.30 | 10.33 |
+| Original-recording test mean | 9.57 | 9.15 | 9.15 | 9.04 | 9.14 |
+
+Most of the benefit comes from leaving the single-recording regime: 10 % of
+the sources gives +3.2 dB on unseen audio; the next 90 % gives +0.3 dB. Only
+keyboard (real, varied ESC-50 recordings) keeps improving up to 50 %. The
+in-domain cost (−0.4 dB) is paid at once and does not grow. So more data of the
+*same kinds* has diminishing returns for this 29k model; the next gains would
+come from new kinds of real recordings (real cabin, real PSU/fan noise) and from
+a bigger test set, not from more of what we have. Caveats: one run per point
+(no seeds repeated), and the EMF/fan test noise is synthetic, which likely makes
+those two classes saturate early.
+
 ## Streaming (causal) version — `cleaning/streaming.py`
 
 Frame-by-frame (10 ms), causal: linear-phase FIR high-pass, causal IIR notches,
@@ -122,9 +362,17 @@ On plane/keyboard/fan streaming is slightly *higher* (<= 0.14 dB), probably
 because its SNR estimate is continuous rather than per 1 s chunk (not verified). It loses on clean speech (4.52 vs 4.64)
 because the first ~1 s goes to the RNNoise fallback before the manager decides.
 
-CPU (M3 Pro, one core, background buzz thread): mean 2.8 ms per 10 ms frame,
-p99 9.2 ms, max 14 ms (12 of 3,000 frames over 10 ms; the audio device buffer
-absorbs these). The first-call librosa/torch warm-up is done in the constructor.
+CPU (M3 Pro, one core), per 10 ms frame, frames processed back to back:
+**0.77 ms mean** (7.7 % of a core). RNNoise itself is 0.49 ms of that; the two
+FIR high-passes + EMF notches ~0.17 ms; the manager (MFCC 1.4 ms + CNN 0.4 ms
+every 0.5 s) ~0.04 ms amortised; the rest is Python glue. Optimised 2026-12-07
+from 0.92 ms (shared 50 Hz FIR for EMF, bypass as a delay line instead of a
+convolution, vectorised weight smoothing). In a live-like test (5 ms gaps
+between frames, background buzz thread) single frames reached up to 14 ms
+(12 of 3,000 over 10 ms); the audio device buffer absorbs these. The
+first-call librosa/torch warm-up is done in the constructor.
+Since RNNoise is ~63 % of the cost, further wrapper optimisation has a small
+ceiling; the bigger lever would be a faster RNNoise build or a C port.
 
 ## Unseen noise and the confidence fallback — `test_ood_v3/`, `manager_split/fallback_sweep.csv`
 
