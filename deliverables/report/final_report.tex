@@ -8,6 +8,8 @@
 \settopmatter{printfolios=true, printacmref=false}
 
 \usepackage{booktabs}
+\usepackage{array}
+\usepackage{adjustbox}
 \usepackage{graphicx}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
@@ -37,7 +39,7 @@
 \email{jzhc@uw.edu}
 
 \begin{abstract}
-RNNoise is a widely used real-time, full-band (48\,kHz) speech enhancer that pairs DSP with one small generalist recurrent network. A single model must handle every noise environment, and it visibly leaks narrowband, tonal interference such as switch-mode power-supply (SMPS) buzz. We ask whether a lightweight Mixture-of-Experts (MoE) can beat RNNoise on specific noise types while preserving speech. A 32k-parameter CNN \emph{manager} classifies each 1\,s chunk from 40-band MFCCs into one of five classes (clean speech, plane cabin, EMF/SMPS static, keyboard clicks, fan hum) and routes it to an \emph{expert}: a zero-phase DSP pre-filter in front of one shared RNNoise instance, with a confidence fallback to plain RNNoise and an SNR-dependent dry/wet mix that undoes RNNoise's over-suppression at high SNR. The EMF expert estimates the buzz fundamental from the audio itself. Experts were selected on a validation split with a ``do no harm'' rule. On held-out audio from $-5$ to $15$\,dB SNR, the MoE improves SI-SDR over RNNoise by $+3.5$\,dB on EMF static (up to $+4.9$\,dB at low SNR) with $+0.52$ PESQ-WB, by $+0.7$\,dB on plane, $+0.6$\,dB on keyboard and $+0.3$\,dB on fan noise, and leaves clean speech untouched (PESQ 4.64 vs.\ 3.81). It never scores below RNNoise on SI-SDR in any class--SNR cell. A causal streaming version (about 41\,ms algorithmic latency) stays within about 1\,dB of the offline system. Comparing six manager classifiers shows that an 805-parameter logistic regression routes as well as the CNN on known noise, but the CNN is far better at flagging unseen noise for the fallback; a tuned classical spectral-gating denoiser stays well behind RNNoise. Replacing the DSP experts with four learned 29k-parameter GRU specialists beats an equally sized learned generalist on 37 of 40 test items, but only by 0.1--0.2\,dB, and a 107k-parameter generalist recovers most of that gain. On a cross-source test with unseen speakers and noise sources, models trained on one recording per noise type barely improve the input and the manager falls to 71\% accuracy; retraining on varied public and synthetic data improves them by 3.5--5.2\,dB, raises the manager to 91\%, and makes the full MoE beat RNNoise in every cross-source class, while a data-scaling study shows that source variety, not volume, drives the gain. Ablations show that most single-environment gains come from the expert filtering, while routing contributes by protecting clean speech and choosing when to hold back. We also document a flawed earlier evaluation (a leaky split that reported 100\% manager accuracy) and four chunk-boundary bugs that made an earlier version worse than RNNoise on changing noise.
+RNNoise is a widely used real-time, full-band (48\,kHz) speech enhancer that pairs DSP with one small generalist recurrent network, and it visibly leaks narrowband tonal interference such as switch-mode power-supply (SMPS) buzz. We ask whether a lightweight Mixture-of-Experts (MoE) can beat it on specific noise types while preserving speech. A 32k-parameter CNN \emph{manager} classifies each 1\,s chunk from MFCCs into one of five classes (clean speech, plane cabin, EMF/SMPS static, keyboard clicks, fan hum) and routes it to an \emph{expert}: a zero-phase DSP pre-filter in front of one shared RNNoise instance, with a confidence fallback to plain RNNoise and an SNR-dependent dry mix. On held-out audio from $-5$ to $15$\,dB SNR, the MoE improves SI-SDR over RNNoise by $+3.5$\,dB on EMF static ($+0.52$ PESQ-WB) and by 0.3--0.7\,dB on the other noise types, never scores below RNNoise in any class--SNR cell, and leaves clean speech untouched (PESQ 4.64 vs.\ 3.81). A causal streaming version with about 41\,ms latency stays within 1\,dB of the offline system. Ablations show that most gains come from the expert filtering, while routing decides when to hold back. Among six manager classifiers, an 805-parameter logistic regression routes as well as the CNN, but the CNN is best at detecting unseen noise. Learned GRU specialists beat an equally sized learned generalist by only 0.1--0.2\,dB. On unseen speakers and noise sources, models trained on one recording per noise type fail; varied training data recovers 3.5--5.2\,dB and lets the MoE beat RNNoise in every class. We also document and correct a leaky early evaluation and four chunk-boundary bugs.
 \end{abstract}
 
 \keywords{Speech enhancement, mixture of experts, RNNoise, audio classification, zero-phase filtering}
@@ -49,7 +51,7 @@ RNNoise is a widely used real-time, full-band (48\,kHz) speech enhancer that pai
 % =========================================================================
 Background noise degrades the quality and intelligibility of speech in calls, online teaching and field recordings. Classical DSP methods such as spectral subtraction~\cite{boll1979suppression} handle stationary noise but produce ``musical noise''; large neural enhancers such as Demucs~\cite{defossez2020real} and DeepFilterNet~\cite{schroter2022deepfilternet} sound better but cost far more compute. RNNoise~\cite{valin2018rnnoise} sits in between: it computes 42 features over 22 Bark bands per 10\,ms frame at 48\,kHz and uses a small GRU to predict band gains and a voice-activity probability. Because one pretrained network must cover every environment, it has blind spots. Its Bark bands are wide at high frequencies, so narrowband tones such as the 840\,Hz harmonic comb of an SMPS cannot be removed without also removing the speech that shares the band (Figure~\ref{fig:spec}).
 
-Mixture-of-Experts models~\cite{jacobs1991adaptive, shazeer2017outrageously} route each input to a specialist chosen by a gating network. We apply the idea at the system level. A small audio classifier~\cite{hershey2017cnn} identifies the noise environment once per second, and a specialist built around RNNoise handles that environment. The research question is: \emph{can such routing reduce noise better than generalist RNNoise on specific noise types, without hurting speech?}
+Mixture-of-Experts models~\cite{jacobs1991adaptive, shazeer2017outrageously} route each input to a specialist chosen by a gating network. We apply the idea at the system level (Figure~\ref{fig:system}). A small audio classifier~\cite{hershey2017cnn} identifies the noise environment once per second, and a specialist built around RNNoise handles that environment. The research question is: \emph{can such routing reduce noise better than generalist RNNoise on specific noise types, without hurting speech?}
 
 \paragraph{Contributions.}
 (1) A dual-timescale MoE (1\,s routing, 10\,ms denoising) whose experts are zero-phase pre-filters around one shared, delay-compensated RNNoise, with a confidence fallback to the generalist.
@@ -109,6 +111,7 @@ All audio is 48\,kHz mono. Clean speech comes from a 5-hour human-read audiobook
 \caption{Time-region splits. No audio is shared between manager training and test.}
 \label{tab:split}
 \small
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{lll}
 \toprule
 Use & Noise (each file) & Audiobook speech \\
@@ -119,6 +122,7 @@ Expert tuning (val) & 0--80\% & 3000--6000\,s \\
 \textbf{Test} & \textbf{80--100\%} & \textbf{9000--12000\,s} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 \subsection{Manager}
@@ -136,6 +140,7 @@ Every expert is a combination of a zero-phase pre-filter (\texttt{sosfiltfilt}, 
 \caption{Selected experts (validation split).}
 \label{tab:experts}
 \small
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{p{1.6cm}p{6.0cm}}
 \toprule
 Class & Expert \\
@@ -148,6 +153,7 @@ Fan & Plain RNNoise (no filter beat it) \\
 Fallback & Plain RNNoise \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 For EMF, removing the 60/120/180\,Hz powerline notches and narrowing the comb from $Q{=}35$ to $Q{=}100$ improved validation SI-SDR by 1.7\,dB. Wide notches remove speech harmonics that fall near multiples of 840\,Hz, and low notches cut male-voice $F_0$ energy. Higher $Q$ was marginally better still ($Q{=}400$: $+0.15$\,dB), but we kept $Q{=}100$ (about 8\,Hz wide at 840\,Hz) to tolerate drift in the switching frequency.
@@ -217,6 +223,7 @@ Table~\ref{tab:main} and Figure~\ref{fig:snr} show the results. EMF static benef
 \caption{Test results, mean over $-5$ to $15$\,dB (SI-SDR in dB / PESQ-WB / STOI). MoE (manager) equals MoE (oracle) on every test item. RNNoise\,+\,dry and the streaming MoE are discussed in the text and in \texttt{results/benchmark/RESULTS.md}.}
 \label{tab:main}
 \small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lccccc}
 \toprule
 Condition & Noisy input & RNNoise & Week-4 MoE & No routing (EMF expert everywhere) & \textbf{MoE (ours)} \\
@@ -229,6 +236,7 @@ Switching (5\,dB) & 5.63 / 1.45 / .916 & 9.86 / 2.20 / .953 & 2.84 / 2.23 / .885
 Clean speech (PESQ / STOI) & 4.64 / 1.000 & 3.81 / .994 & \textbf{4.64} / \textbf{1.000} & 4.17 / .995 & \textbf{4.64} / \textbf{1.000} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}
 
 \begin{figure*}[t]
@@ -278,6 +286,7 @@ End to end, the logistic regression was selected as the alternative manager by a
 \caption{Manager classifiers on identical leak-free data. Stress accuracy: held-out chunks over the four noise classes. Flagged: share of unseen-noise validation chunks sent to the RNNoise fallback at each model's own 1\% threshold. Latency: one 1\,s chunk on one CPU thread, excluding the shared 1.4\,ms MFCC step.}
 \label{tab:classifiers}
 \small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lccccccrr}
 \toprule
 Model & Val acc. & Test acc. & Stress $-10$..20\,dB & Stress 25..40\,dB & Pink flagged & Babble flagged & Size & ms/chunk \\
@@ -291,6 +300,7 @@ MLP (128, 64) & 99.44 & 100 & 99.6 & 44.6 & 69 & 15 & 29,189 params & 0.12 \\
 Ensemble (RF+GB+MLP) & 99.44 & 100 & 99.6 & 37.1 & 90 & 16 & mixed & 10.3 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}
 
 \begin{figure*}[t]
@@ -316,6 +326,7 @@ The answer to the question is therefore nuanced: \emph{learned} specialists brin
 \caption{Learned experts on the test set, mean over $-5\ldots15$\,dB (SI-SDR dB / PESQ-WB). Parameter counts: generalist small 29k, large 107k, learned MoE $4\times29$k (one active at a time).}
 \label{tab:learned}
 \small
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{lcccc}
 \toprule
 Noise & RNNoise & Gen.\ 29k & Gen.\ 107k & Learned MoE \\
@@ -327,6 +338,7 @@ Fan & 7.25 / 1.81 & 8.96 / 1.91 & \textbf{9.06} / 1.94 & 9.03 / \textbf{1.95} \\
 Switching & 9.86 / 2.20 & \textbf{10.37} / 2.33 & 10.27 / 2.32 & 10.21 / \textbf{2.35} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 \begin{figure*}[t]
@@ -340,7 +352,7 @@ Switching & 9.86 / 2.20 & \textbf{10.37} / 2.33 & 10.27 / 2.32 & 10.21 / \textbf
 \label{sec:xsource}
 Every result so far uses one speaker and one recording per noise type, and tests on a later part of the same recordings. To test generalization across speakers and devices we built a \emph{cross-source} test set from public data that no model sees during training: six held-out VCTK speakers~\cite{yamagishi2019vctk} (48\,kHz), car-interior noise from DEMAND~\cite{thiemann2013demand} as cabin noise, typing clips from ESC-50~\cite{piczak2015esc} (fold 5) as keyboard noise, and, because no public recordings of SMPS buzz or fan hum exist at 48\,kHz, synthetic EMF and fan noise generated from held-out random seeds (a harmonic comb with random fundamental, roll-off and mains modulation; blade-pass tones plus low-passed airflow noise). The same SNRs and metrics are used.
 
-\textbf{v1 models do not generalize.} On this set the learned 29k generalist trained on our original data (v1) gains only 0.4--1.7\,dB over the noisy input on EMF, keyboard and fan, compared with about 5\,dB on the original test, and the learned MoE makes fan audio 4.3\,dB \emph{worse} than its input. The manager, which scores 100\% on the original test, labels only 71\% of the cross-source chunks correctly and recognizes clean speech from new speakers only 25\% of the time.
+\textbf{v1 models do not generalize.} On this set the learned 29k generalist trained on our original data (v1) gains only 0.4--1.7\,dB over the noisy input on EMF, keyboard and fan, compared with about 5\,dB on the original test, and the learned MoE makes fan audio 4.3\,dB \emph{worse} than its input. The manager, which scores 100\% on the original test, labels only 71\% of the cross-source chunks correctly and recognizes clean speech from new speakers only 25\% of the time (Figure~\ref{fig:diversity}).
 
 \textbf{Varied data.} We built a second training set (v2) with \emph{the same number} of sequences: half of each noise class still comes from our recording, the other half from another source (DEMAND bus interior, ESC-50 folds 1--3, synthetic EMF and fan), speech is half audiobook and half 22 VCTK speakers, and each sequence is augmented with random room reverberation, a microphone tilt filter and a noise speed change. Retrained on v2, the learned generalist scores 3.5--5.2\,dB higher than its v1 version on unseen EMF, keyboard and fan audio, at a cost of 0.2--0.6\,dB on the original test. The retrained manager reaches 90.6\% on cross-source chunks (clean speech 92\%). Its fallback threshold had to be re-selected: with v1's 0.90 the more cautious v2 manager sent 13\% of ordinary chunks to RNNoise, so we re-applied the same validation rule ($\leq$1\% fallback), which gives 0.45. The lower threshold catches far less babble (7\% vs.\ 39\% on validation), a real loss of protection. With the v2 manager the full DSP MoE beats RNNoise in every cross-source class (Table~\ref{tab:xsource}) and is unchanged on the original test.
 
@@ -348,6 +360,7 @@ Every result so far uses one speaker and one recording per noise type, and tests
 \caption{Cross-source test (unseen speakers and noise sources), SI-SDR in dB, mean over $-5\ldots15$\,dB. $^*$Synthetic test noise.}
 \label{tab:xsource}
 \small
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{lcccc}
 \toprule
 Method & EMF$^*$ & Keyboard & Cabin & Fan$^*$ \\
@@ -361,6 +374,7 @@ DSP MoE, v1 manager & 8.51 & 11.83 & 12.36 & 9.40 \\
 DSP MoE, v2 manager & \textbf{11.24} & \textbf{12.50} & \textbf{13.12} & 9.41 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 \textbf{Would more data help?} We retrained the v2 generalist with 10\%, 25\% and 50\% of the external training sources, keeping the number of sequences fixed (Figure~\ref{fig:scaling}). Leaving the single-recording regime is what matters: 10\% of the sources (3 speakers, 3 typing clips, 2 bus microphones, 20 synthetic devices) already gives $+3.2$\,dB on unseen audio, and the remaining 90\% adds only $+0.3$\,dB. Only keyboard, the class with real and varied external recordings, keeps improving up to 50\%. More data of the same kinds therefore has diminishing returns for this model; new kinds of real recordings (actual aircraft cabins, other power supplies and fans) and a larger, fully real test set would be more valuable than volume.
@@ -404,7 +418,7 @@ The command-line pipeline processes a 5-minute file in 18\,s on an Apple M3 Pro 
 
 \textbf{Scope.} The project was first framed around ``sudden, erratic noise''. Three of our four noise types are stationary, and the clearest gain is on stationary tonal interference. We therefore state the claim as: \emph{routing helps most for structured, narrowband interference that a Bark-band generalist cannot isolate}.
 
-\textbf{Limitations.} (1) The main experiments use one speaker; the cross-source test adds six unseen speakers, but only from one corpus. (2) Our own noise data is one recording session per type; the cross-source test covers other devices only for keyboard and cabin noise, while its EMF and fan noise is synthetic. (3) The streaming version reacts to a noise change only after 1.0--1.5\,s, and it was evaluated on files and timed frame by frame, not tested with a live microphone in a noisy room. (4) The adaptive comb was tested on one real power supply and on frequency-shifted copies of it, not on other devices. (5) The dry-mix SNR estimate is RNNoise's own kept/removed energy ratio, which is biased when RNNoise removes speech.
+\textbf{Limitations.} (1) The main experiments use one speaker; the cross-source test adds six unseen speakers, but only from one corpus. (2) Our own noise data is one recording session per type; the cross-source test covers other devices only for keyboard and cabin noise, while its EMF and fan noise is synthetic. (3) The streaming version reacts to a noise change only after 1.0--1.5\,s. Live microphone use was in the project's scope and works in brief tests, but time did not allow a systematic evaluation in real noisy rooms; all streaming numbers come from files, timed frame by frame. (4) The adaptive comb was tested on one real power supply and on frequency-shifted copies of it, not on other devices. (5) The dry-mix SNR estimate is RNNoise's own kept/removed energy ratio, which is biased when RNNoise removes speech.
 
 % =========================================================================
 \section{Conclusion and Future Work}
@@ -420,7 +434,9 @@ A small manager plus simple, well-chosen DSP experts around one shared RNNoise b
 \begin{table}[h]
 \caption{Validation means (oracle routing). Selected expert in bold. The adaptive comb was preferred over the slightly better fixed comb for robustness (Section~\ref{sec:experts}).}
 \small
-\begin{tabular}{llccc}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{3.3cm}ccc@{}}
 \toprule
 Class & Candidate & SI-SDR & PESQ & STOI \\
 \midrule
@@ -440,13 +456,13 @@ Fan & \textbf{RNNoise} & \textbf{6.99} & \textbf{1.705} & \textbf{.829} \\
  & HPF45 + RNNoise & 6.98 & 1.707 & .829 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 \section{Reproducibility}
 Code, configurations and per-item scores are in the submitted package; \texttt{README.md} lists one command per result, with screenshots. All audio is in one \texttt{dataset/} folder whose \texttt{MANIFEST.csv} gives sizes and checksums; the public data is fetched by a script with fixed file lists. All mixtures are generated from the recordings with fixed seeds, so no mixture files are stored. The manager trained on varied data is selected with \texttt{MOE\_MANAGER=v2}.
 
 \section{AI-tool use}
-% DRAFT -- review and rewrite in your own words.
-We used Claude Code (Anthropic), an AI coding assistant, during development: to write and refactor evaluation, training and plotting code, to run experiments, to find bugs (e.g.\ the chunk-boundary and delay-compensation errors), and to draft parts of this report. Experimental design choices, the data recordings and the final claims were reviewed by the author. Every AI-assisted change is logged with its date, reason and results in \texttt{CHANGELOG.md}.
+An AI coding assistant, Claude Code (Anthropic), was used extensively in this project: for optimization, data analysis, debugging, running experiments, and supporting model training and evaluation. It also suggested experimental ideas and design choices, generated the graphs and diagrams in this report, and drafted parts of the report text. The author reviewed all final data, results and claims. Every AI-assisted change is logged, with its date, reason and results, in \texttt{CHANGELOG.md}.
 
 \end{document}

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-14 (d) — Final report and submission package
+AI-assisted (Claude Code). The author edited the report in Overleaf.
+
+- Report:
+  - The abstract is shortened from ~430 to ~260 words.
+  - Every table is wrapped so it shrinks only when it is wider than its column or page. The appendix table overlapped the text on page 11; its candidate column now wraps.
+  - The text now references the system diagram and the cross-source figure.
+  - The AI-use statement is rewritten by the author.
+  - Limitation (3) now says live microphone mode works in brief tests but was not evaluated systematically. README matches.
+- Added `deliverables/report/final_report.pdf` (11 pages, exported from Overleaf) and the six README screenshots.
+- Repo consolidated into the main checkout:
+  - Old top-level audio folders removed. Each removed file was a second name (hard link) for a file in `dataset/`, or was moved to `dataset/legacy_outputs/`. No audio was deleted.
+  - Merged branches deleted.
+- `build_submission_zip.py`: checklist all clear; `dist/MoE_RNNoise_submission.zip`, 401 MB, 266 files.
+
 ## 2026-12-14 (c) — Plane noise source found
 - The user found the plane ambiance video: "plane cabin ambience 5 mins inside a plane cabin with white noise and a view out of the window", YouTube channel Ambient Scenes (RVSRn5OWxzQ). The report, README and `dataset/README.md` now cite it instead of "source not recorded".
 
