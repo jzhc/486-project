@@ -1,0 +1,6 @@
+true,clean_speech,plane_ambiance,emf_static,keyboard_clicks,fan_hum
+clean_speech,70,0,0,0,0
+plane_ambiance,0,315,0,0,0
+emf_static,0,0,310,0,0
+keyboard_clicks,0,2,0,313,0
+fan_hum,0,0,0,0,310

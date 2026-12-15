@@ -141,21 +141,22 @@ reduction while keeping speech fidelity the same or better.
 
 ## Repo map
 
-**Layout (2026-12-06):** code lives in `development/`, hand-in material in `deliverables/`.
-Raw audio stays at its old paths under the repo root (`sample data/`, `training/<noise>/`,
-`results/driving/`, ...), which are now gitignored audio-only folders; scripts find
-them via `DATA_ROOT` = `$MOE_DATA_ROOT` or the repo root.
+**Layout (2026-12-07):** code lives in `development/`, hand-in material in `deliverables/`, audio in `dataset/`
+(gitignored audio; `dataset/README.md` + `MANIFEST.csv` tracked). `dataset/` holds hard links to the raw files at their
+old working paths (`sample data/`, `training/<noise>/`, `results/<clip>/`, `misc/`), built by
+`development/tools/data_prep/organize_dataset.py`; downloads in `dataset/external/`. All file locations are defined once in
+`development/paths.py` (relative to `DATA_ROOT` = `$MOE_DATA_ROOT` or the repo root). Only `development/legacy/` still uses old paths.
 
 Filled in 2026-12-06. `*.wav`/`*.mp3` and `rnnoise_env/` are gitignored, so
 the audio exists only in the main checkout, not in git or worktrees.
 
 | Path | Purpose |
 |------|---------|
-| `development/cleaning/cleaner.py` | **CLI entry point.** `python development/cleaning/cleaner.py -i in.wav -o out.wav -m control\|custom`. `control` = plain RNNoise; `custom` = MoE. Contains a copy of `ManagerCNN` (must match `training/training_manager.py`). Asserts 48 kHz. Also exposes `denoise_control(audio)` and `denoise_moe(audio, labels=None)` (one shared RNNoise, delay-compensated). |
+| `development/cleaning/cleaner.py` | **CLI entry point.** `python development/cleaning/cleaner.py -i in.wav -o out.wav -m control\|custom`. `control` = plain RNNoise; `custom` = MoE. Single definition of `ManagerCNN` and of the MFCC features (`mfcc_features`), used by training, eval and inference. Asserts 48 kHz. Also exposes `denoise_control(audio)` and `denoise_moe(audio, labels=None)` (one shared RNNoise, delay-compensated). |
 | `development/cleaning/experts.py` | Expert specs (`ExpertSpec`: pre-filter, RNNoise on/off, gate on/off, `dry_max`) + `build_experts()`; `estimate_buzz` / `make_adaptive_comb` (EMF expert finds its own buzz f0). |
 | `development/cleaning/streaming.py` | Causal streaming MoE (`StreamingMoE.process(480 samples)`, `denoise_stream`). Linear-phase FIR HPF, causal notches, 2-decision hysteresis, background buzz thread. ~41 ms latency; budget in docstring. |
 | `development/cleaning/live.py` | Live mic demo via `sounddevice` (`--mode moe|rnnoise|bypass`, `--record`). Not yet tried with a real mic. |
-| `development/eval/` | Benchmark harness: `data.py` (seeded val/test mixtures), `metrics.py` (SI-SDR, PESQ-WB, STOI), `benchmark.py` (runner + ablations), `sweep_experts.py` / `sweep_emf_notch.py` (validation-only tuning), `legacy_experts.py` (frozen Week-4 experts), `sweep_dry.py` / `sweep_adaptive_comb.py` / `sweep_stationary.py` (v3 selection), `ood_real.py`, `make_figures.py`, `make_demo_clips.py`. Current test run: `results/benchmark/test_v3/`. Data come from `DATA_ROOT` (`$MOE_DATA_ROOT` or repo root); override with `--data-root`. |
+| `development/eval/` | Benchmark harness: `data.py` (seeded val/test mixtures), `metrics.py` (SI-SDR, PESQ-WB, STOI), `benchmark.py` (runner + ablations), `sweep_experts.py` / `sweep_emf_notch.py` (validation-only tuning), `legacy_experts.py` (frozen Week-4 experts), `sweep_dry.py` / `sweep_adaptive_comb.py` / `sweep_stationary.py` (v3 selection), `ood_real.py`, `make_figures.py`, `make_demo_clips.py`. Current test run: `results/benchmark/test_v4/` (+ `test_ood_v4/`). Data come from `DATA_ROOT` in `development/paths.py` (`$MOE_DATA_ROOT` or repo root); override with `--data-root`. |
 | `development/results/benchmark/` | Saved scores + configs; `RESULTS.md` has the report tables. |
 | `deliverables/report/figures/` | Report figures from `development/eval/make_figures.py`. |
 | `deliverables/demo/` | A/B clips from `development/eval/make_demo_clips.py` (gitignored WAVs) + `ab_cmp.py`. |
@@ -163,17 +164,20 @@ the audio exists only in the main checkout, not in git or worktrees.
 | `deliverables/report/` | Final paper draft (`final_report.tex`, `references.bib`). |
 | `README.md` | Setup + reproduction commands (course deliverable). |
 | `requirements.txt` | Dependencies (incl. `pesq`, `pystoi`, `pandas`). |
-| `development/training/mix_noise.py` | Mixes speech + noise at one fixed SNR per class (`CLASS_CONFIGS`). Deterministic, no seed needed. |
-| `development/training/extract_features.py` | 1 s chunks → 40×94 MFCCs (hop 512). Writes `X_features.npy`, `y_labels.npy`, `mfcc_stats.npz` (one **global scalar** mean/std, fit on all data incl. test), `class_map.txt`. |
+| `development/legacy/week4/mix_noise.py` | Mixes speech + noise at one fixed SNR per class (`CLASS_CONFIGS`). Deterministic, no seed needed. |
+| `development/legacy/week4/extract_features.py` | 1 s chunks → 40×94 MFCCs (hop 512). Writes `X_features.npy`, `y_labels.npy`, `mfcc_stats.npz` (one **global scalar** mean/std, fit on all data incl. test), `class_map.txt`. |
 | `development/training/train_manager_split.py` | **Current** manager training: time-region split, random SNR/level augmentation. Results in `development/results/manager_split/`. |
-| `development/training/training_manager.py` | (Superseded, leaky) Week-4 trainer of the ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
-| `development/training/manager_model.pth`, `mfcc_stats.npz`, `class_map.txt`, `X_features.npy`, `y_labels.npy` | Committed checkpoint and features. |
+| `development/learned/` | Learned experts (2026-12-07 (c)): `bandgain.py` (32-band GRU band-gain model, STFT 960/480), `train_bandgain.py` (`--prepare` cache in `learned/_cache/`, gitignored; `--model gen_small|gen_large|spec_1..4`, equal 9k-update budget), `methods.py` + `run_benchmark.py` (registers `learned_*` methods into the shared harness). Checkpoints in `learned/checkpoints/`, results `results/learned/`, `results/benchmark/test_learned/`. |
+| `development/learned/data_v2.py`, `development/tools/data_prep/fetch_external.py` | v2 multi-source data (2026-12-07 (d)): VCTK/ESC-50/DEMAND in `$DATA_ROOT/external/` (gitignored, main checkout only) + synthetic EMF/fan + augmentation; `build_xsource_set` = cross-source test (unseen speakers/sources). `train_bandgain.py --data v2` → `learned/checkpoints_v2/`. |
+| `development/training/compare_classifiers.py` | Second-algorithm study: CNN vs logreg/SVM/RF/GBoost/MLP/ensemble on the same leak-free chunks (160 MFCC summary features). Writes `results/classifier_compare/` and `training/manager_alt.joblib` (selected: logreg). Feature cache in `results/classifier_compare/_cache/` (gitignored). |
+| `development/legacy/week4/training_manager.py` | (Superseded, leaky) Week-4 trainer of the ManagerCNN (3 conv + BN, ~32.5k params, 20 epochs, bs 32). Random per-chunk 80/20 split, seed 42 for the split only. |
+| `development/training/manager_model.pth`, `mfcc_stats.npz`, `class_map.txt` | Committed checkpoint (`*_week4.*` = old checkpoint, used by `eval/manager_snr_curve.py`). Week-4 `X_features.npy` / `y_labels.npy` are in `development/legacy/week4/`. |
 | `training/report_audit.py` *(untracked, repo root; not moved)* | Generates the midterm figure. Uses a **different, smaller CNN** (2 conv, no BN, 4,965 params, 10 epochs) than the deployed model. |
 | `training/report_assets/` *(untracked, repo root; not moved)* | Midterm LaTeX, bib, `fig_manager_results.png`. |
-| `training/audiobook_plane/` (repo root, audio) | `clean_speech_5min.wav`, `training_mix_1.wav`. `imagefy.py` (obsolete 2-class feature extractor) moved to `development/training/audiobook_plane/`. |
+| `training/audiobook_plane/` (repo root, audio) | `clean_speech_5min.wav`, `training_mix_1.wav`. `imagefy.py` (obsolete) moved to `development/legacy/week4/`. |
 | `training/{emf_static,keyboard_clicks,fan_hum}/` (repo root, audio only) | Raw noise recordings + training mixes; `keyboard_clicks/test_*.wav` are scratch comparisons. |
 | `sample data/` | `audiobook_48k.wav` (1.7 GB source), plane/fan noise (audio only; its scripts moved to `development/tools/data_prep/`). |
-| `development/tools/` | `ab_cmp.py` (A/B player, single copy), `convert_to_48k.py`, `build_live_package.py`, `data_prep/` (old `cut_5m.py`, `merge.py`). |
+| `development/tools/` | `ab_cmp.py` (A/B player, single copy), `convert_to_48k.py`, `build_live_package.py`. Old `cut_5m.py` / `merge.py` are in `development/legacy/week4/data_prep/`. |
 | `results/test_{emf,fan,keyboard}_{control,custom}.wav` *(untracked)* | 5-min outputs; same length as the training mixes, so probably processed from **training data**. |
 | `results/{driving,street interview}/` | OOD clips (`noisy_input.wav`, `cleaned_output.wav` from Nov 1, i.e. pre-MoE). Audio only. |
 
@@ -193,6 +197,8 @@ the audio exists only in the main checkout, not in git or worktrees.
   spectral inspection. Correct the claim.
 
 ## Known issues (2026-12-06)
+
+- **Manager and new sources** (2026-12-07 (d)/(e)): v1 manager 71 % chunk accuracy on the cross-source test (clean speech of new speakers 25 %). v2 manager (`--data v2`, `training/manager_model_v2.pth`, `MOE_MANAGER=v2`, fallback 0.45) reaches 90.6 % and is identical on the standard test, but its fallback catches little babble. v1 is still the default; switching the default is the user's call.
 
 - Manager: retrained leak-free 2026-12-06 (`training/train_manager_split.py`,
   time-region split). Still one recording session per noise class, so it is

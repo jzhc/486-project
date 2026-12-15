@@ -1,0 +1,16 @@
+path,original_path,bytes,sample_rate,channels,duration_s,sha256_16
+dataset/speech/audiobook_48k.wav,sample data/audiobook_48k.wav,1718547898,48000,1,17901.54,20ab518886b2d45b
+dataset/noise/plane_ambiance_48k.wav,sample data/plane_ambiance_48k.wav,28833656,48000,1,300.35,a2bff2544cc98489
+dataset/noise/emf_raw_48k.wav,training/emf_static/emf_raw_48k.wav,41987042,48000,1,437.36,52a1d1aaaecdc66f
+dataset/noise/keyboard_raw_48k.wav,training/keyboard_clicks/keyboard_raw_48k.wav,31943922,48000,1,332.75,ff810038fef46c6d
+dataset/noise/fan_48k.wav,sample data/fan_48k.wav,28877588,48000,1,300.81,1c9d7b621f72e224
+dataset/real_world/driving.wav,results/driving/noisy_input.wav,124607610,48000,1,1298.0,b57e1038a0cf7821
+dataset/real_world/street_interview.wav,results/street interview/noisy_input.wav,47230548,48000,1,491.98,1b1f74abd8475f1e
+dataset/original_sources/audiobook_clean.mp3,misc/audiobook_clean.mp3,572851649,,,,038947242720e605
+dataset/original_sources/plane_ambiance.mp3,misc/plane ambiance.mp3,9613197,,,,b35233f1807a03fe
+dataset/legacy_week4/clean_speech_5min.wav,training/audiobook_plane/clean_speech_5min.wav,28800044,48000,1,300.0,649ae4df3228e198
+dataset/legacy_week4/plane_5min.wav,sample data/plane_5min.wav,28800044,48000,1,300.0,ed0ac73854bd740f
+dataset/legacy_week4/training_mix_plane.wav,training/audiobook_plane/training_mix_1.wav,28800044,48000,1,300.0,0922f26e78f0d99d
+dataset/legacy_week4/training_mix_emf.wav,training/emf_static/training_mix_emf.wav,28800044,48000,1,300.0,9c869ffbd57c21e8
+dataset/legacy_week4/training_mix_keyboard.wav,training/keyboard_clicks/training_mix_keyboard.wav,28800044,48000,1,300.0,138823023c55939a
+dataset/legacy_week4/training_mix_fan.wav,training/fan_hum/training_mix_fan.wav,28800044,48000,1,300.0,04d6416b3d371ff9

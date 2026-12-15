@@ -1,0 +1,16 @@
+{
+  "seed": 42,
+  "train_chunks": 15000,
+  "val_chunks": 2500,
+  "test_chunks": 1320,
+  "features": "mean/std of 40 MFCCs and their first difference over the 94 frames (160 dims)",
+  "chosen_hyperparameters": {
+    "logreg": "Pipeline(steps=[('standardscaler', StandardScaler()),\n                ('logisticregression',\n                 LogisticRegression(C=0.1, max_iter=3000))])",
+    "svm_rbf": "Pipeline(steps=[('standardscaler', StandardScaler()),\n                ('svc', SVC(C=10.0, probability=True, random_state=42))])",
+    "rf": "RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42)",
+    "hgb": "HistGradientBoostingClassifier(learning_rate=0.05, max_iter=300,\n                               random_state=42)",
+    "mlp": "Pipeline(steps=[('standardscaler', StandardScaler()),\n                ('mlpclassifier',\n                 MLPClassifier(early_stopping=True,\n                               hidden_layer_sizes=(128, 64), max_iter=300,\n                               random_state=42))])"
+  },
+  "selected_alternative": "logreg",
+  "selection_rule": "max val_acc among non-CNN; ties within 0.2% -> fastest"
+}

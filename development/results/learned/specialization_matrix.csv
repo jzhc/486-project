@@ -1,0 +1,17 @@
+specialist,test_noise,si_sdr,minus_gen_small
+plane,plane,9.276,0.218
+plane,emf,6.302,-3.814
+plane,keyboard,4.864,-5.269
+plane,fan,5.143,-3.812
+emf,plane,5.164,-3.894
+emf,emf,10.26,0.144
+emf,keyboard,7.078,-3.056
+emf,fan,5.02,-3.935
+keyboard,plane,5.311,-3.747
+keyboard,emf,9.045,-1.071
+keyboard,keyboard,10.342,0.208
+keyboard,fan,5.213,-3.743
+fan,plane,5.115,-3.943
+fan,emf,-1.621,-11.737
+fan,keyboard,2.816,-7.318
+fan,fan,9.034,0.078

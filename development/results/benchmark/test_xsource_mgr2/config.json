@@ -1,0 +1,14 @@
+{
+  "methods": [
+    "noisy",
+    "moe_manager_fb",
+    "learned2_moe_manager",
+    "learned_moe_manager"
+  ],
+  "split": "test",
+  "seed": 0,
+  "manager": "v2",
+  "set_kw": {},
+  "extra_module": "learned.methods",
+  "ood": false
+}

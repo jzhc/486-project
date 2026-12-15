@@ -28,12 +28,14 @@ import soundfile as sf
 
 SR = 48000
 
-SPEECH_FILE = "sample data/audiobook_48k.wav"
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # development/ for paths.py
+from paths import SPEECH_FILE, NOISE_FILES as _NF  # noqa: E402
 NOISE_FILES = {  # class index (training/class_map.txt) -> raw noise recording
-    1: ("plane_ambiance", "sample data/plane_ambiance_48k.wav"),
-    2: ("emf_static", "training/emf_static/emf_raw_48k.wav"),
-    3: ("keyboard_clicks", "training/keyboard_clicks/keyboard_raw_48k.wav"),
-    4: ("fan_hum", "sample data/fan_48k.wav"),
+    1: ("plane_ambiance", _NF[1]),
+    2: ("emf_static", _NF[2]),
+    3: ("keyboard_clicks", _NF[3]),
+    4: ("fan_hum", _NF[4]),
 }
 SPEECH_REGIONS = {"val": (3000.0, 6000.0), "test": (9000.0, 12000.0)}
 NOISE_REGIONS = {"val": (0.0, 0.8), "test": (0.8, 1.0)}  # fraction of file

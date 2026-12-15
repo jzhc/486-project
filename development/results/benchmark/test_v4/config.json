@@ -1,0 +1,20 @@
+{
+  "methods": [
+    "noisy",
+    "rnnoise",
+    "rnnoise_dry",
+    "blind_emf",
+    "legacy_oracle",
+    "moe_oracle",
+    "moe_manager_nodry",
+    "moe_manager_fb",
+    "moe_stream",
+    "moe_alt_fb",
+    "specgate"
+  ],
+  "split": "test",
+  "seed": 0,
+  "set_kw": {},
+  "extra_module": null,
+  "ood": false
+}

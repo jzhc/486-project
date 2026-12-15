@@ -4,15 +4,14 @@ scipy
 soundfile
 librosa
 torch
-torchvision
-torchaudio
 pyrnnoise==0.4.5
 noisereduce
 matplotlib
-thop
 pygame
 # evaluation (eval/)
 pesq
 pystoi
 pandas
+scikit-learn   # classifier comparison (training/compare_classifiers.py)
 sounddevice    # live mic demo (cleaning/live.py)
+remotezip

@@ -1,0 +1,5 @@
+{
+  "stationary": true,
+  "prop_decrease": 0.75,
+  "rule": "max mean PESQ-WB over noise classes, validation split"
+}
