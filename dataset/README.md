@@ -13,7 +13,7 @@ README, section 3). `external/` comes from `fetch_external.py`.
 | Path | Role | Duration | Source |
 |---|---|---|---|
 | `speech/audiobook_48k.wav` | clean speech, one narrator (*core*, 1.7 GB) | 298 min | *The Great Gatsby* audiobook (public-domain text), read by YouTube channel Nolan Reads: <https://www.youtube.com/watch?v=W9U43te3ZFw> (mp3 in `original_sources/`) |
-| `noise/plane_ambiance_48k.wav` | plane-cabin noise (*core*) | 5.0 min | YouTube ambiance video, source not recorded (mp3 in `original_sources/`) |
+| `noise/plane_ambiance_48k.wav` | plane-cabin noise (*core*) | 5.0 min | YouTube video "plane cabin ambience 5 mins inside a plane cabin with white noise and a view out of the window", channel Ambient Scenes: <https://www.youtube.com/watch?v=RVSRn5OWxzQ> (mp3 in `original_sources/`) |
 | `noise/emf_raw_48k.wav` | EMF / switch-mode power-supply buzz (*core*) | 7.3 min | self-recorded |
 | `noise/keyboard_raw_48k.wav` | mechanical keyboard (*core*) | 5.5 min | self-recorded |
 | `noise/fan_48k.wav` | fan hum (*core*) | 5.0 min | self-recorded |
