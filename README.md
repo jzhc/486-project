@@ -75,6 +75,16 @@ or pass `--data-root`. File locations are defined once, in `development/paths.py
 
 ![setup](deliverables/screenshots/01_setup.png)
 
+### Submission zip
+
+`python development/tools/build_submission_zip.py` writes `dist/MoE_RNNoise_submission.zip`
+(~345 MB): all code, docs, results, report and presentation, plus our own recordings
+(`dataset/noise/`, `dataset/real_world/`). The 1.7 GB audiobook is left out unless you add
+`--with-audiobook`; get it from the download link above. The public data in `dataset/external/`
+is re-downloaded with `fetch_external.py`. Paths inside the zip match this repo, so the code
+runs as soon as it is unzipped. The script first prints a checklist: missing PDF or screenshots,
+and TODO markers left in the report or READMEs.
+
 ## 4. Denoise a file (CLI)
 
 ```bash

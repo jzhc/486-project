@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 — Version sync and submission package
+AI-assisted (Claude Code).
+
+- `main` was behind: the 10 commits of 2026-12-07 (classifier comparison, learned experts, multi-source data, `dataset/` layout, presentation, demo player) were pushed to the PR #1 branch after it merged. They are now merged back. Check: the test benchmark (RNNoise, MoE, streaming) re-run on the merged code reproduces `test_v4/scores.csv` exactly; the CLI (control, custom, `MOE_MANAGER=v2`) and the live package run.
+- New `development/tools/build_submission_zip.py`: builds the single course zip (code + docs + results + our recordings; audiobook optional, public data via the fetch script) and prints a pre-submission checklist. Tested by unzipping into an empty folder and running the CLI there with no `MOE_DATA_ROOT`.
+- Report: `Section~4.4` hard-coded reference replaced by `\ref` (the section numbers had moved); data augmentation named as such in the manager section; header comment no longer calls the file an unreviewed draft; visible `[TODO]` markers where the audiobook and plane-video sources must be named.
+- Still to do by hand before submitting: source names, download link, the six README screenshots, the AI-use paragraph in your own words, the PDF export.
+
 ## 2026-12-07 (i) — Demo for the screen recording
 
 - `make_demo_clips.py` now also writes `_gating` (spectral gating) and `_learned` (learned GRU experts routed by the manager) for each scenario, plus `<scenario>_routes.json`. The manager's route matched the ground truth in every second of all 5 clips.
