@@ -40,6 +40,7 @@ OPTIONAL_GLOBS = [  # generated or user-made files that are gitignored
     "deliverables/report/final_report.pdf",
     "deliverables/screenshots/*.png",
     "deliverables/demo/*.wav",
+    "deliverables/demo/*_routes.json",
 ]
 SCREENSHOTS = ["01_setup", "02_cli_moe", "03_benchmark", "04_figures", "05_ab_player", "06_live"]
 TODO_FILES = ["deliverables/report/final_report.tex", "README.md", "dataset/README.md"]
